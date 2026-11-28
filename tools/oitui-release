@@ -13,8 +13,9 @@ Safety rules the tool keeps, whatever the options:
   - It signs only after it has shown you the files and the hashes and you have said yes, and it checks the new signature
     against the public keys built into TellusApp/Helper/tellus-helper.c before it goes on.
   - Every command that changes something (workflow run, tag, push, release) is logged, and with --dry-run it is only printed.
-  - It never force-pushes. `release` merges to main only through a pull request, only after you typed the release number, and only
-    when no product file differs from the commit that was tested.
+  - It never force-pushes. `release` merges to main only through a pull request, only when no product file differs from the commit
+    that was tested, and never twice. It asks nothing on a normal run (naming the candidate tag is the decision; start with
+    --dry-run), and one question when it resumes a run that stopped half way.
 
 Needs: python3, git, gh (logged in), openssl 3. Standard library only. Logs go to ~/.local/state/oitui-release/.
 """
@@ -665,15 +666,11 @@ def command_release(arguments):
         if DRY_RUN:
             say("[dry-run] nothing was changed")
             return 0
-        if stage == "start":
-            confirm("The signing key is safe: the primary key's copies and the offline backup key have been checked?")
-            try:
-                typed = input("Type the release number (" + version + ") to merge to main and publish: ").strip()
-            except EOFError:
-                typed = ""
-            if typed != version:
-                raise Abort("stopped: that is not the release number")
-        else:
+        # A normal release asks nothing: running `release <candidate-tag>` is the decision (the owner removed the "signing key is
+        # safe" question and the typed release number after 0.4.4: the number comes from the candidate tag, and the tool cannot
+        # check where the keys are anyway). Only a run that stopped half way asks once before it goes on, because there the state
+        # it found (the stage line and the plan above) is worth a look.
+        if stage != "start":
             confirm("Go on with the rest of the release of " + final_tag + "?")
 
         pre_merge_tip = tip

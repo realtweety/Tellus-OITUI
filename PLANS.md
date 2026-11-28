@@ -25,15 +25,15 @@ These are process rules, not release assignments:
 
 ## Current baseline
 
-The latest published release is [OITUI 0.4.3](https://github.com/realtweety/Tellus-OITUI/releases/tag/v0.4.3):
+The latest published release is [OITUI 0.4.4](https://github.com/realtweety/Tellus-OITUI/releases/tag/v0.4.4):
 
 | Package | Published version |
 |---|---:|
 | OITCore | `0.1.0` |
-| Insula (formerly OITI) | `0.4.1` |
-| Tellus | `0.1.3` |
+| Insula (formerly OITI) | `0.4.2` |
+| Tellus | `0.1.4` |
 
-Releases from 0.4.2 on are signed: Tellus verifies an Ed25519 signature of `SHA256SUMS` (`SHA256SUMS.sig`) before it installs anything, and never installs a version lower than the installed one. 0.4.3 changed only Tellus (the optional update check at launch and switches that stay on); the Insula and OITCore files in it are byte-identical to those of 0.4.2. The Island position fix of 0.4.1 has not been confirmed by the person who reported the problem, and the owner's iPhone 8 Plus never had the bug.
+Releases from 0.4.2 on are signed: Tellus verifies an Ed25519 signature of `SHA256SUMS` (`SHA256SUMS.sig`) before it installs anything, and never installs a version lower than the installed one. 0.4.4 changed Insula (private-browsing downloads shown like any other, the Double Tap zone follows the Island, the optional Completion Haptic) and Tellus (the Completion Haptic switch and corrected footers, now needing Insula 0.4.2); the OITCore file is byte-identical to the earlier releases. The Island position fix of 0.4.1 has not been confirmed by the person who reported the problem, and the owner's iPhone 8 Plus never had the bug.
 
 Update All installs only packages that are newer, in this order: OITCore, Insula, Tellus.
 
@@ -42,16 +42,13 @@ Update All installs only packages that are newer, in this order: OITCore, Insula
 - Releases up to 0.4.1 are not signed: Tellus does not install them (they can be installed by hand with Sileo, Zebra or dpkg). Releases from 0.4.2 on are signed.
 - Insula is built and tested for rootless jailbreaks on iOS 16. The documented test device is an iPhone 8 Plus running iOS 16.7.16 with Dopamine. Other iOS versions and roothide are not supported.
 - Notifications, Download Progress and Status Bar functionality remain experimental.
+- Double Tap Opens Tellus only works while the Island's pill reaches into the status bar strip at the top of the screen; at the stock position of a phone without an Island (an iPhone 8 Plus) it does not, and the Island has to be moved up with Use Custom Position.
 
 Treat these as real support boundaries. Do not describe untested combinations as supported.
 
 ## Accepted work
 
-Three small Insula items, accepted by the owner on 27 Nov 2026. They have no release number: the Insula version and the OITUI release number are decided when they ship. Each one needs its own device test on the owner's iPhone 8 Plus before it ships, and a change to Insula needs an Insula version bump.
-
-1. **Show private-browsing downloads like any other.** Owner's decision of 27 Nov 2026, replacing the earlier item "private/incognito download check for Arc and Chrome": no special treatment of private browsing, so Safari, Chrome and Arc Search behave alike. Since 0.3.7 Safari's Private Browsing downloads are hidden (the web view's data store is not persistent, or cannot be read), which is Insula's own filter, not Safari's behaviour; the filter is removed (`OITI/Browser/OITIBrowserDump.xm`) and Arc and Chrome stay unchanged (they never had one). The release notes, the README, the Settings footer and `FeatureInventory.md` say so, because the Island shows the file name on screen. Needs a device check: a Safari Private Browsing download shows, and a normal one still does. The Tellus Download Progress footer (`DownloadProgressSettingsView.swift`) said private browsing downloads "are not checked in every browser"; it is corrected in the Tellus release that item 3's switch needs anyway.
-2. **Dynamic Double Tap Opens Tellus hit zone.** The shipped zone is a fixed band near the default Island location, so a moved, resized or scaled Island can fall outside it. Device logs (builds `-a` and `-b`, 27 Nov 2026) showed that an idle Island's touch is taken by a status bar view, and that the Island window's centre follows the position setting. The zone now follows the Island window (`OITI/IslandSize/OITIIslandHooks.xm`). Limit, to be documented rather than promised away: once the pill sits below the status strip (Y 60 in the log) an app or the Home Screen takes the touch, and a pass-through tap there would also hit whatever is underneath, so it is not attempted. The behaviour at the default position must not change. Device-tested in build `-c` (everyday settings, a sideways position and a timer fine; the stock look does not work, see the limit above); a refinement for status bar child views is in build `-d`.
-3. **Download completion feedback.** A haptic when a download or installation ends: one haptic when it finishes successfully, two short haptics in a quick burst when it fails or is cancelled. Haptic only (no sound in this item), a setting that is off by default, and it covers every download source Insula already tracks (App Store, Safari, Chrome, Arc). The switch lives in Insula's Settings and in Tellus (Download Progress > Completion), so it needs a Tellus release; that release also carries the corrected footers about private browsing and the Double Tap limit.
+None at the moment. The three small Insula items accepted by the owner on 27 Nov 2026 (private-browsing downloads shown like any other, the Double Tap hit zone that follows the Island, the optional download completion haptic) shipped in OITUI 0.4.4; see `OVERVIEW.md`.
 
 New work enters this file only after the owner explicitly accepts it from `IDEAS.md`. The optional update check at Tellus launch and the release tool (`status`, `verify`, `candidate`, `release`, all used for real) are done and shipped (see `OVERVIEW.md`).
 
