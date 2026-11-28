@@ -3413,3 +3413,89 @@ ssh -p 2222 root@127.0.0.1 'grep -E "START build=|DOWNLOAD.*(finished|cancelled|
 ```
 
 Paste the output with your answers. Every `finished` or `cancelled` line must be followed by a `completion haptic played` or `skipped` line while the switch is on, and by none while it is off.
+
+## 54. The 0.4.4 release: OITUI 0.4.4 = Insula 0.4.2, Tellus 0.1.4, OITCore 0.1.0 (unchanged)
+
+All three accepted items are device-tested (build `-e`). This section prepares and tests the release candidate. Changes since build `-e`: the research probe `ISLANDPROBE` and the unused fixed-band function are removed from `OITI/IslandSize/OITIIslandHooks.xm` (the double tap decisions and their `ISLANDTOUCH` log lines stay); versions Insula `0.4.2` (`OITI/control`), Tellus `0.1.4` (`TellusApp/layout/DEBIAN/control` and both `MARKETING_VERSION` in `project.pbxproj`; Tellus now needs `com.wilburt.oiti (>= 0.4.2)`), build tags `OITI-0.4.2` and `OITIPrefs-0.4.2`; the test fixture of `tools/oitui_release_test.py` also pins Tellus's requirement (51 tests, `OK`). OITCore stays `0.1.0` and is attached byte-identical from the release that first shipped it. Checked offline: `bash tools/offline_check.sh` (same output as before), `python3 tools/check_settings.py`, `python3 tools/oitui_release_test.py` (51, OK), `sh tools/tellus_helper_test.sh` as root (48 passed). NOT compiled by CI yet as a release.
+
+**1. Apply, push, wait for CI** (Arch PC, fish):
+
+```
+tar -xzf ~/Downloads/oitui-0.4.2-f.tar.gz -C ~/OITUI
+cd ~/OITUI
+git status --short
+```
+
+Expected: 11 modified files, none untracked: `COMMANDS.md`, `DIAGNOSTICS.md`, `LEARNINGS.md`, `OVERVIEW.md`, `OITI/IslandSize/OITIIslandHooks.xm`, `OITI/OITIPrefs/OITIRootListController.m`, `OITI/Tweak.xm`, `OITI/control`, `TellusApp/TellusApp.xcodeproj/project.pbxproj`, `TellusApp/layout/DEBIAN/control`, `tools/oitui_release_test.py`. If the list differs, stop and tell me. Then:
+
+```
+git add -A
+git commit -m "0.4.4 release preparation: Insula 0.4.2, Tellus 0.1.4, probe removed"
+git push origin experiments
+gh run watch --repo realtweety/Tellus-OITUI --exit-status (gh run list --repo realtweety/Tellus-OITUI --workflow=build-oiti.yml --branch experiments --limit 1 --json databaseId --jq '.[0].databaseId')
+```
+
+A red run: tell me the failing step (an `upload-artifact` `ENOTFOUND` is a runner error: `gh run rerun <id> --failed --repo realtweety/Tellus-OITUI`, no commit).
+
+**2. Release build of HEAD, then the candidate** (same as section 48):
+
+```
+gh workflow run release-oiti.yml --ref experiments --repo realtweety/Tellus-OITUI
+gh run watch --repo realtweety/Tellus-OITUI --exit-status (gh run list --repo realtweety/Tellus-OITUI --workflow=release-oiti.yml --limit 1 --json databaseId --jq '.[0].databaseId')
+oitui-release candidate 0.4.4 --dry-run
+oitui-release candidate 0.4.4
+```
+
+Expected from the real run: the three packages, only OITCore marked as the byte-identical file of the release that first shipped it; `Sign this SHA256SUMS ...? [y/N]` (then the key passphrase); `ok   signed; the primary key built into the helper accepts it`; `Tag v0.4.4-rc.1 ... publish the pre-release? [y/N]`; then four `ok` lines. A `release-oiti.yml` guard message names the problem if the versions do not agree (for example Tellus's requirement above the Insula version).
+
+**3. Put the phone back on the 0.4.3 release.** The CI builds on the phone (`+debug`) must go: the Insula release `0.4.1` and Tellus `0.1.3` are installed by hand (dpkg allows the downgrade), so that `0.4.2` and `0.1.4` are real updates:
+
+```
+rm -rf ~/Downloads/oiti-v043; gh release download v0.4.3 --repo realtweety/Tellus-OITUI -D ~/Downloads/oiti-v043
+ls ~/Downloads/oiti-v043
+ssh -p 2222 root@127.0.0.1 'rm -rf /var/mobile/oiti-043; mkdir /var/mobile/oiti-043'
+scp -P 2222 ~/Downloads/oiti-v043/*.deb root@127.0.0.1:/var/mobile/oiti-043/
+ssh -p 2222 root@127.0.0.1 'export PATH=$PATH:/var/jb/usr/bin; dpkg -i /var/mobile/oiti-043/*.deb; for p in com.wilburt.oitcore com.wilburt.oiti com.wilburt.tellus; do dpkg -s $p | grep Version; done; sbreload'
+```
+
+Expected: `ls` shows three `.deb` files, `SHA256SUMS` and `SHA256SUMS.sig`; the versions are `0.1.0`, `0.4.1` and `0.1.3` with no `+debug`. Open Tellus: About shows Tellus `0.1.3` and Insula `0.4.1`.
+
+**4. Update All from Tellus**, About > Check for Updates > menu > **Include Pre-releases** on. Expected: Insula `0.4.2` and Tellus `0.1.4` are offered (OITCore is up to date); run Update All and look at Details: Insula must be installed before Tellus (Tellus 0.1.4 needs it). After it: respring if Tellus asks; About shows Tellus `0.1.4` and Insula `0.4.2`; Check for Updates says `Up to date`.
+
+```
+ssh -p 2222 root@127.0.0.1 'export PATH=$PATH:/var/jb/usr/bin; for p in com.wilburt.oitcore com.wilburt.oiti com.wilburt.tellus; do dpkg -s $p | grep Version; done; grep "START build=" /tmp/OITIDebug.log | tail -n 1'
+```
+
+Expected: `0.1.0`, `0.4.2`, `0.1.4`, and `build=OITI-0.4.2`.
+
+**5. The checks** (yes or no each; what you saw). Settings as you normally use them, Log Detail Normal.
+
+1. The two update switches that were on stay on after Tellus replaced itself (Tellus > About).
+2. Settings > Insula shows `0.4.2` at the bottom and every page opens; every Tellus page opens.
+3. Safari: a download from a **Private** tab shows on the Island with its percentage; a normal tab too (use `python3 ~/OITUI/tools/throttle_server.py --size-mb 100 --rate-mb 2 --name test.bin`).
+4. Double Tap Opens Tellus on (Tellus > Insula > Extras): at your everyday settings a double tap on the idle Island opens Tellus; with a timer running it does nothing from Insula.
+5. Completion Haptic is a switch under Download Progress in Settings > Insula and in Tellus, and is **off** after Reset This Page there. Turn it on: Start Test Download (50 MB) to the end gives one haptic, Stop Test Download gives two.
+6. A real App Store download or install shows progress as before; the status bar tap still scrolls an app to the top; a notification Island still opens its app when tapped.
+7. Settings > Insula > Diagnostics > Copy Report: the session line says `OITI-0.4.2`.
+
+Tell me the answers. I give you an honest readiness verdict from them. The root helper is unchanged (no file under `TellusApp/layout` changed except `control`), so the tamper tests of sections 46 and 47 are not repeated.
+
+**6. Release notes, then the release.** Write the notes to a file outside the repository (fish; the text has no apostrophes on purpose):
+
+```
+printf '%s\n' '## What is new in OITUI 0.4.4' '' '**Insula 0.4.2**' '' '- Download progress now shows downloads from private browsing in Safari too, like Chrome and Arc Search always did. Before, Safari hid them. The Island shows the file name, so a private download is as visible on screen as any other.' '- New optional **Completion Haptic** (Settings > Insula > Download Progress, or Tellus > Insula > Download Progress): one short haptic when a download or installation finishes, two quick ones when it fails or is cancelled. Off by default, no sound.' '- **Double Tap Opens Tellus** now follows a moved, resized or scaled Island, as long as the Island reaches into the status bar strip at the top of the screen. On a phone without an Island, such as an iPhone 8 Plus, the stock position lies lower and the double tap cannot work there: move the Island up with Use Custom Position.' '' '**Tellus 0.1.4**' '' '- New Completion Haptic switch, corrected texts about private browsing and the double tap limit. Needs Insula 0.4.2 or later.' '' '**OITCore 0.1.0** is unchanged.' '' 'Update from Tellus: About > Check for Updates > Update All.' > ~/Downloads/oiti-0.4.4-notes.md
+cat ~/Downloads/oiti-0.4.4-notes.md
+```
+
+Then, only when we both agree it is ready:
+
+```
+oitui-release release v0.4.4-rc.1 --notes-file ~/Downloads/oiti-0.4.4-notes.md --dry-run
+oitui-release release v0.4.4-rc.1 --notes-file ~/Downloads/oiti-0.4.4-notes.md
+oitui-release verify v0.4.4
+git rev-parse main experiments origin/experiments
+```
+
+Expected as in section 48: five `ok` lines in the dry run, the seven steps and `[dry-run] nothing was changed`; the real run asks whether the signing keys are safe, then for the release number (`0.4.4`); `verify` ends with `verdict: signed, complete and consistent`; on the phone, with Include Pre-releases off, everything says `Up to date`.
+
+**7. Cleanup.** The tool deletes its own candidate only. The old pre-release `v0.4.1-rc.1` is still on GitHub (your decision: `gh release delete v0.4.1-rc.1 --repo realtweety/Tellus-OITUI --cleanup-tag --yes`). Remove the staged files on the phone (`/var/mobile/oiti-043`, `/var/mobile/oiti-ci`) and the scratch folders in `~/Downloads` (`oiti-ci`, `oiti-v043`, the probe logs). After the release I give you the docs update (`OVERVIEW.md`, `PLANS.md`, `COMMANDS.md`, `LEARNINGS.md`, `IDEAS.md`) to commit.

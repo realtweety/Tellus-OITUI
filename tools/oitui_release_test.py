@@ -119,6 +119,9 @@ def pin_versions(repo):
     for relative, version in (("OITCore/control", "0.1.0"), ("OITI/control", "0.4.1"), ("TellusApp/layout/DEBIAN/control", "0.1.2")):
         path = Path(repo) / relative
         path.write_text(re.sub(r"^Version: .*$", "Version: " + version, path.read_text(), flags=re.M))
+    # Tellus's requirement on Insula is pinned too (the real one follows the real release: 0.4.2 for Tellus 0.1.4)
+    tellus_control = Path(repo) / "TellusApp/layout/DEBIAN/control"
+    tellus_control.write_text(re.sub(r"com\.wilburt\.oiti \(>= [^)]+\)", "com.wilburt.oiti (>= 0.4.1)", tellus_control.read_text()))
     project = Path(repo) / "TellusApp/TellusApp.xcodeproj/project.pbxproj"
     project.write_text(re.sub(r"MARKETING_VERSION = [^;]+;", "MARKETING_VERSION = 0.1.2;", project.read_text()))
 

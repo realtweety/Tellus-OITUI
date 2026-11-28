@@ -146,20 +146,13 @@ static CGSize OITIApplyMetricsFactor(CGSize size, CGFloat factorX, CGFloat facto
 // So the feature only OBSERVES touches in UIApplication sendEvent: (below): a touch that begins in a small band at the top centre,
 // is taken by a status bar view and has tapCount 2 is a double tap on the idle Island. A touch an Island element takes goes to
 // SBSystemApertureWindow, fails the status bar test and is left to Apple. Nothing is cancelled, delayed or added to any window.
-// 0.4.2 (build -c): the status-bar zone follows the Island. With a custom position, scale or size it is centred on the Island window's
-// centre, not on the screen's (device log of build -b: the idle pill is taken by a status bar view, the zone followed the window).
-// A touch that SBSystemApertureWindow itself takes is still left to Apple (an experiment that accepted it, build -b, never fired on an
-// idle Island and was removed). Limit: once the pill sits below the status strip (Y 60 in the log) an app or the Home Screen takes the
+// 0.4.2: the status-bar zone follows the Island. With a custom position, scale or size it is centred on the Island window's centre,
+// not on the screen's (device logs of the 0.4.2 work builds: the idle pill is taken by a status bar view, the zone followed the window).
+// A touch that SBSystemApertureWindow itself takes is still left to Apple (an experiment that accepted it never fired on an idle
+// Island and was removed). Limit: once the pill sits below the status strip (Y 60 in the log) an app or the Home Screen takes the
 // touch, and nothing here can see it.
 static NSString *const kOITITellusBundleID = @"com.wilburt.tellus";
 static CFAbsoluteTime sOITILastDoubleTapOpen;
-
-// The Island's place on the 8 Plus (taps seen at x about 205 to 211, y about 16 to 26). It does not follow a custom position or
-// scale: a known limit of the first version.
-static BOOL OITIIslandTapBand(CGPoint screenPoint) {
-    CGRect bounds = [UIScreen mainScreen].bounds;
-    return screenPoint.y < 60.0 && fabs(screenPoint.x - CGRectGetMidX(bounds)) < 90.0;
-}
 
 // The first Island window that is on screen (nil if none).
 static UIView *OITIFirstLiveIslandWindow(void) {
@@ -170,8 +163,8 @@ static UIView *OITIFirstLiveIslandWindow(void) {
 }
 
 // 0.4.2: the zone for a touch a STATUS BAR view takes (the status bar window is not transformed, so the point is in screen space).
-// With no custom position, scale or size it is exactly the fixed band above (default behaviour unchanged). Otherwise it is centred on
-// the Island window's centre and at least 90 points either side, wider when the pill is estimated wider (stock idle width 125 window
+// With no custom position, scale or size it is the fixed band at the top centre, 90 points either side of the screen's middle
+// (default behaviour unchanged). Otherwise it is centred on the Island window's centre and at least 90 points either side, wider when the pill is estimated wider (stock idle width 125 window
 // units times the width multiplier times the window's scale, plus 25 points). Vertically it stays y under 60: below the status bar
 // an app or the Home Screen takes the touch, so that is the limit of this approach.
 static BOOL OITIIslandStatusBarZone(CGPoint screenPoint, NSString **noteOut) {
@@ -201,82 +194,9 @@ static NSString *OITIDoubleTapLockReason(void) {
     return locked ? @"device is locked" : nil;
 }
 
-// ---- 0.4.2 PROBE (log only; kept from build -a, Log Detail 1): where do double taps land when the Island is moved or scaled? ---
-// Plan item 2 (Dynamic Double Tap Opens Tellus hit zone). The fixed band below was measured at the default position only. This logs
-// every touch that begins in the top 170 points (the real one, not the _UISystemGestureWindow copy): a short line for a first tap,
-// and for the second tap of a double tap the window and view that took it, the view's ancestors, the Island window's frame and
-// transform, the Island's pill rectangle when it is drawn, the position, scale and size settings, and whether the old band matches. Log Detail 1 or higher, tag ISLANDPROBE, nothing
-// else is read or changed. It decides nothing: the double tap behaviour is the band above and stays exactly as it was.
-static NSString *OITIProbeViewChain(UIView *view) {
-    NSMutableArray<NSString *> *names = [NSMutableArray array];
-    for (UIView *v = view; v && names.count < 5; v = v.superview) [names addObject:NSStringFromClass([v class])];
-    return names.count ? [names componentsJoinedByString:@" < "] : @"none";
-}
-
-static void OITIProbeCollectPills(UIView *view, Class containerClass, NSUInteger depth, NSMutableArray<NSValue *> *rects) {
-    if (containerClass && [view isKindOfClass:containerClass]) {
-        if (!view.hidden && view.alpha > 0.01) {
-            CGRect rect = [[UIScreen mainScreen].coordinateSpace convertRect:view.bounds fromCoordinateSpace:view];
-            if (rect.size.width > 20.0 && rect.size.height > 10.0) [rects addObject:[NSValue valueWithCGRect:rect]];
-        }
-        return;
-    }
-    if (depth >= 8) return;
-    for (UIView *subview in view.subviews) OITIProbeCollectPills(subview, containerClass, depth + 1, rects);
-}
-
-// The Island window and its drawn pill (when there is one) as one compact string; also says whether the point is inside the pill.
-static NSString *OITIProbeIslandGeometry(CGPoint point) {
-    UIView *window = nil;
-    for (UIView *view in sLiveApertureWindows.allObjects) {
-        if ([view isKindOfClass:[UIWindow class]] && !view.hidden) { window = view; break; }
-    }
-    NSString *windowText = window ? [NSString stringWithFormat:@"islandWindow frame=%@ center=%@ a=%.3f d=%.3f", NSStringFromCGRect(window.frame),
-                                     NSStringFromCGPoint(window.center), window.transform.a, window.transform.d] : @"islandWindow=none";
-    NSMutableArray<NSValue *> *rects = [NSMutableArray array];
-    if (window) OITIProbeCollectPills(window, NSClassFromString(@"SBSystemApertureContainerView"), 0, rects);
-    CGRect best = CGRectNull;
-    for (NSValue *value in rects) {
-        CGRect rect = value.CGRectValue;
-        if (CGRectIsNull(best) || rect.origin.y < best.origin.y - 1.0 ||
-            (fabs(rect.origin.y - best.origin.y) <= 1.0 && rect.size.width > best.size.width)) best = rect;
-    }
-    NSString *pillText = CGRectIsNull(best) ? @"pill=not drawn" :
-        [NSString stringWithFormat:@"pill=%@ inPill=%d", NSStringFromCGRect(best), (int)CGRectContainsPoint(CGRectInset(best, -10.0, -10.0), point)];
-    return [NSString stringWithFormat:@"%@ %@", windowText, pillText];
-}
-
-static void OITIProbeIslandTouch(UITouch *touch, CGPoint screenPoint) {
-    if (screenPoint.y >= 170.0) return;
-    @try {
-        NSString *windowClass = touch.window ? NSStringFromClass([touch.window class]) : @"no window";
-        // The copy that arrives in _UISystemGestureWindow is skipped (ISLANDTOUCH already logs it in the band); only the real one counts.
-        if ([windowClass isEqualToString:@"_UISystemGestureWindow"]) return;
-        NSString *viewClass = touch.view ? NSStringFromClass([touch.view class]) : @"no view";
-        if (touch.tapCount < 2) {
-            // The first tap of a double tap: short line (where it landed and who took it).
-            OITLOGGER_LOG_RATED(sLog, 1, @"ISLANDPROBE", @"island.probe.first", 12, @"tap1 at %@ window=%@ view=%@",
-                                NSStringFromCGPoint(screenPoint), windowClass, viewClass);
-            return;
-        }
-        // The second tap decides a double tap: the full line, with the Island's geometry and the settings in force.
-        NSString *lockReason = OITIDoubleTapLockReason();
-        OITLOGGER_LOG_RATED(sLog, 1, @"ISLANDPROBE", @"island.probe", 12,
-                            @"tap2 at %@ taps=%lu window=%@ view=%@ chain=[%@] inBand=%d | %@ | customPos=%d x=%.1f y=%.1f customScale=%d sx=%.3f sy=%.3f size=%.2fx%.2f apple=%d dtOpensTellus=%d lock=%@ notices=%lu download=%d",
-                            NSStringFromCGPoint(screenPoint), (unsigned long)touch.tapCount, windowClass, viewClass,
-                            OITIProbeViewChain(touch.view), (int)OITIIslandTapBand(screenPoint), OITIProbeIslandGeometry(screenPoint),
-                            (int)posEnabled, (double)xPos, (double)yPos, (int)scaleEnabled, (double)scaleX, (double)scaleY,
-                            (double)sMetricsSensorX, (double)sMetricsSensorY, (int)sAppleMode, (int)sExtrasDoubleTapOpensTellus,
-                            lockReason ?: @"unlocked", (unsigned long)sIslandNoticeItems.count, (int)(sDownloadItem != nil));
-    } @catch (NSException *exception) {
-        [sLog logLevel:1 tag:@"ISLANDPROBE" format:@"probe threw %@", exception.name];
-    }
-}
-
 static void OITIHandleIslandTouch(UITouch *touch) {
     if (touch.phase != UITouchPhaseBegan) return;
     CGPoint screenPoint = [touch locationInView:nil];
-    OITIProbeIslandTouch(touch, screenPoint);   // log only
     if (screenPoint.y >= 60.0) return;           // cheap exit for every touch below the top strip
     NSString *zoneNote = nil;
     if (!OITIIslandStatusBarZone(screenPoint, &zoneNote)) return;
