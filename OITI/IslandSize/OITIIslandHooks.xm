@@ -146,14 +146,43 @@ static CGSize OITIApplyMetricsFactor(CGSize size, CGFloat factorX, CGFloat facto
 // So the feature only OBSERVES touches in UIApplication sendEvent: (below): a touch that begins in a small band at the top centre,
 // is taken by a status bar view and has tapCount 2 is a double tap on the idle Island. A touch an Island element takes goes to
 // SBSystemApertureWindow, fails the status bar test and is left to Apple. Nothing is cancelled, delayed or added to any window.
+// 0.4.2: the status-bar zone follows the Island. With a custom position, scale or size it is centred on the Island window's centre,
+// not on the screen's (device logs of the 0.4.2 work builds: the idle pill is taken by a status bar view, the zone followed the window).
+// A touch that SBSystemApertureWindow itself takes is still left to Apple (an experiment that accepted it never fired on an idle
+// Island and was removed). Limit: once the pill sits below the status strip (Y 60 in the log) an app or the Home Screen takes the
+// touch, and nothing here can see it.
 static NSString *const kOITITellusBundleID = @"com.wilburt.tellus";
 static CFAbsoluteTime sOITILastDoubleTapOpen;
 
-// The Island's place on the 8 Plus (taps seen at x about 205 to 211, y about 16 to 26). It does not follow a custom position or
-// scale: a known limit of the first version.
-static BOOL OITIIslandTapBand(CGPoint screenPoint) {
-    CGRect bounds = [UIScreen mainScreen].bounds;
-    return screenPoint.y < 60.0 && fabs(screenPoint.x - CGRectGetMidX(bounds)) < 90.0;
+// The first Island window that is on screen (nil if none).
+static UIView *OITIFirstLiveIslandWindow(void) {
+    for (UIView *view in sLiveApertureWindows.allObjects) {
+        if ([view isKindOfClass:[UIWindow class]] && !view.hidden) return view;
+    }
+    return nil;
+}
+
+// 0.4.2: the zone for a touch a STATUS BAR view takes (the status bar window is not transformed, so the point is in screen space).
+// With no custom position, scale or size it is the fixed band at the top centre, 90 points either side of the screen's middle
+// (default behaviour unchanged). Otherwise it is centred on the Island window's centre and at least 90 points either side, wider when the pill is estimated wider (stock idle width 125 window
+// units times the width multiplier times the window's scale, plus 25 points). Vertically it stays y under 60: below the status bar
+// an app or the Home Screen takes the touch, so that is the limit of this approach.
+static BOOL OITIIslandStatusBarZone(CGPoint screenPoint, NSString **noteOut) {
+    CGFloat centerX = CGRectGetMidX([UIScreen mainScreen].bounds);
+    CGFloat halfWidth = 90.0;
+    BOOL followsIsland = NO;
+    if (posEnabled || scaleEnabled || sMetricsSensorX != 1.0) {
+        UIView *window = OITIFirstLiveIslandWindow();
+        if (window && isfinite(window.center.x)) {
+            CGFloat a = window.transform.a;
+            if (!(a > 0.1 && a < 4.0)) a = 1.0;
+            centerX = window.center.x;
+            halfWidth = MAX(90.0, 125.0 * sMetricsSensorX * a / 2.0 + 25.0);
+            followsIsland = YES;
+        }
+    }
+    if (noteOut) *noteOut = [NSString stringWithFormat:@"zone centre x %.1f, half width %.1f (%@)", centerX, halfWidth, followsIsland ? @"follows the Island" : @"fixed band"];
+    return screenPoint.y < 60.0 && fabs(screenPoint.x - centerX) < halfWidth;
 }
 
 // nil when the device is unlocked; fails closed when the lock state cannot be read.
@@ -168,17 +197,24 @@ static NSString *OITIDoubleTapLockReason(void) {
 static void OITIHandleIslandTouch(UITouch *touch) {
     if (touch.phase != UITouchPhaseBegan) return;
     CGPoint screenPoint = [touch locationInView:nil];
-    if (!OITIIslandTapBand(screenPoint)) return;
+    if (screenPoint.y >= 60.0) return;           // cheap exit for every touch below the top strip
+    NSString *zoneNote = nil;
+    if (!OITIIslandStatusBarZone(screenPoint, &zoneNote)) return;
     NSString *windowClass = touch.window ? NSStringFromClass([touch.window class]) : @"no window";
     NSString *viewClass = touch.view ? NSStringFromClass([touch.view class]) : @"no view";
-    OITLOGGER_LOG_RATED(sLog, 1, @"ISLANDTOUCH", @"island.touch.event", 5, @"touch began at %@ window=%@ view=%@ taps=%lu",
-                        NSStringFromCGPoint(screenPoint), windowClass, viewClass, (unsigned long)touch.tapCount);
+    OITLOGGER_LOG_RATED(sLog, 1, @"ISLANDTOUCH", @"island.touch.event", 5, @"touch began at %@ window=%@ view=%@ taps=%lu (%@)",
+                        NSStringFromCGPoint(screenPoint), windowClass, viewClass, (unsigned long)touch.tapCount, zoneNote);
     // Every touch also arrives as a copy in _UISystemGestureWindow (no view); the real one follows it. Only the real one decides.
     if ([windowClass isEqualToString:@"_UISystemGestureWindow"]) return;
     if (touch.tapCount != 2 || !sExtrasDoubleTapOpensTellus) return;
 
     NSString *reason = nil;
-    BOOL statusBarView = [viewClass hasPrefix:@"_UIStatusBar"] || [viewClass hasPrefix:@"UIStatusBar"];
+    // Any view of the status bar counts, also a plain UIView inside it (build -c log: a UIView under _UIStatusBarForegroundView took
+    // touches at x 315 to 322 and was wrongly refused).
+    static Class statusBarModernClass;
+    if (!statusBarModernClass) statusBarModernClass = NSClassFromString(@"UIStatusBar_Modern");
+    BOOL statusBarView = [viewClass hasPrefix:@"_UIStatusBar"] || [viewClass hasPrefix:@"UIStatusBar"] ||
+        (touch.view && statusBarModernClass && OITViewHasAncestorOfClass(touch.view, statusBarModernClass));
     if (!statusBarView) {
         reason = [NSString stringWithFormat:@"the touch was not taken by the status bar (window %@, view %@)", windowClass, viewClass];
     } else if (sSafeModeActive) {
@@ -199,7 +235,7 @@ static void OITIHandleIslandTouch(UITouch *touch) {
         return;
     }
     sOITILastDoubleTapOpen = CFAbsoluteTimeGetCurrent();
-    [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"double tap accepted: opening %@", kOITITellusBundleID];
+    [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"double tap accepted via the status bar (%@): opening %@", zoneNote, kOITITellusBundleID];
     OITIOpenApp(kOITITellusBundleID);
 }
 
