@@ -153,7 +153,7 @@ The current documentation is the source of truth when implementation details hav
 - `PLANS.md`: accepted, owner-approved future work.
 - `OVERVIEW.md`: current project state and development history.
 - `LEARNINGS.md`: measured behaviour and technical findings.
-- `COMMANDS.md`: repeatable device-testing and diagnostic procedures.
+- `COMMANDS.md`: the commands and checks for the work in progress (one section at a time).
 - `DEVICES.md`: device identifiers and measurement notes.
 - `DIAGNOSTICS.md`: diagnostic procedures and status-bar investigation notes.
 - `WORKFLOW.md`: build and release workflow, asset and version handling.

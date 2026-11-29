@@ -21,7 +21,7 @@ These are process rules, not release assignments:
 - Claude gives an honest, unbiased readiness assessment. Do not rubber-stamp a release or hide unresolved failures to keep a planned version.
 - Do not promise a feature for a particular version. Features can move, be split, or be removed as testing and implementation progress.
 - Complete code and documentation cleanup as part of release-candidate preparation, after the feature work has been polished enough to review.
-- Release notes live in the GitHub Release body (`WORKFLOW.md`, `COMMANDS.md` sections 30, 41 and 42).
+- Release notes live in the GitHub Release body (`WORKFLOW.md`).
 
 ## Current baseline
 

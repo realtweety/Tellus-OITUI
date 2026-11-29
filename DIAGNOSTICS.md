@@ -1,5 +1,7 @@
 # OITUI Diagnostics (OITS first, then OITI)
 
+> `COMMANDS.md` section numbers in this file ("section 48" and so on) refer to the file as it was before the reset of 28 Nov 2026: sections 1 to 54 are in `git show v0.4.4:COMMANDS.md`. `COMMANDS.md` itself now holds only the work in progress.
+
 The sections up to "OITI diagnostics" are about the OITS status bar build. The OITI sections (log tags, the respring-loop guard, dumps) start at "OITI diagnostics".
 
 The OITS diagnostic build adds extensive logging for status bar problems. It is **not yet tested on-device** and should live on a branch (for example `oits-diag`) until it has been. Repositioning behavior is unchanged from the normal build apart from the fixes listed in `OVERVIEW.md`.

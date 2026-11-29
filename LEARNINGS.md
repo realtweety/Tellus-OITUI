@@ -1,5 +1,7 @@
 # OITUI Development Notes
 
+> `COMMANDS.md` section numbers in this file ("section 48" and so on) refer to the file as it was before the reset of 28 Nov 2026: sections 1 to 54 are in `git show v0.4.4:COMMANDS.md`. `COMMANDS.md` itself now holds only the work in progress.
+
 Hard-won technical constraints, safe patterns, and workflow lessons from OITUI development.
 
 ## Technical constraints
