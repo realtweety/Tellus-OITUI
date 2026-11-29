@@ -1,6 +1,6 @@
 // OITISafety.xm -- the respring-loop guard and the startup self-check (v0.3.0 module split, round 7).
 //
-// Moved from Tweak.xm (0.4.2: the startup self-check also repairs a missing Island identity, see OITIRunStartupSelfCheck): the restore helper launcher, OITIEvaluateLoopGuard (safe mode after repeated respring cycles)
+// Moved from Tweak.xm (0.4.3: the startup self-check also repairs a missing Island identity, see OITIRunStartupSelfCheck): the restore helper launcher, OITIEvaluateLoopGuard (safe mode after repeated respring cycles)
 // and OITIRunStartupSelfCheck (the MobileGestalt spoof against islandEnabled). The %ctor in Tweak.xm calls both in the same
 // order as before. The guard settings and the state-file paths are declared in Safety/OITISafety.h.
 
@@ -188,7 +188,7 @@ void OITIRunStartupSelfCheck(void) {
     NSString *machine = [OITDeviceInfo machineIdentifier];
     BOOL nativeIsland = OITIMachineHasNativeIsland(machine);
 
-    // 0.4.2 (first tester report, iPhone X, 29 Nov 2026): the Insula switch can be ON while the device identity never got the Island
+    // 0.4.3 (first tester report, iPhone X, 29 Nov 2026): the Insula switch can be ON while the device identity never got the Island
     // value, because the switch was turned on before Insula was loaded (Tellus asks SpringBoard to write it, and nobody answers
     // until the first respring after the install; the Settings bundle writes it itself). Until now this only logged a warning, so
     // the Island simply never appeared. Repair it here: write the value (the same call the switch uses, which also captures the
