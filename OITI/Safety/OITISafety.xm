@@ -1,6 +1,6 @@
 // OITISafety.xm -- the respring-loop guard and the startup self-check (v0.3.0 module split, round 7).
 //
-// Moved from Tweak.xm unchanged: the restore helper launcher, OITIEvaluateLoopGuard (safe mode after repeated respring cycles)
+// Moved from Tweak.xm (0.4.2: the startup self-check also repairs a missing Island identity, see OITIRunStartupSelfCheck): the restore helper launcher, OITIEvaluateLoopGuard (safe mode after repeated respring cycles)
 // and OITIRunStartupSelfCheck (the MobileGestalt spoof against islandEnabled). The %ctor in Tweak.xm calls both in the same
 // order as before. The guard settings and the state-file paths are declared in Safety/OITISafety.h.
 
@@ -188,6 +188,27 @@ void OITIRunStartupSelfCheck(void) {
     NSString *machine = [OITDeviceInfo machineIdentifier];
     BOOL nativeIsland = OITIMachineHasNativeIsland(machine);
 
+    // 0.4.2 (first tester report, iPhone X, 29 Nov 2026): the Insula switch can be ON while the device identity never got the Island
+    // value, because the switch was turned on before Insula was loaded (Tellus asks SpringBoard to write it, and nobody answers
+    // until the first respring after the install; the Settings bundle writes it itself). Until now this only logged a warning, so
+    // the Island simply never appeared. Repair it here: write the value (the same call the switch uses, which also captures the
+    // original value and the restore breadcrumb) and say that one more respring is needed. Not in safe mode, never on phones with a
+    // native Island, and only once per launch; a failed repair stays a warning.
+    BOOL repaired = NO;
+    if (islandEnabled && !isSpoofed && !nativeIsland && !sSafeModeActive) {
+        [sLog logTag:@"CHECK" format:@"REPAIR islandEnabled is ON but the cache does not hold 2556 (%@): setting the Island identity now; the Island appears after the next respring", value ?: @"(absent)"];
+        BOOL wrote = OITIMobileGestaltSetIslandEnabled(YES, sLog);
+        NSDictionary *after = [NSDictionary dictionaryWithContentsOfFile:kOITIGestaltPlistPath];
+        id afterValue = ((NSDictionary *)((NSDictionary *)after[kOITIGestaltCacheExtraKey])[kOITIGestaltNestedKey])[kOITIGestaltLeafKey];
+        BOOL nowSpoofed = [afterValue isKindOfClass:[NSNumber class]] && [afterValue integerValue] == 2556;
+        [sLog logTag:@"CHECK" format:@"REPAIR %@ (write ok=%d, cache now %@)", nowSpoofed ? @"done" : @"FAILED", (int)wrote, afterValue ?: @"(absent)"];
+        if (nowSpoofed) {
+            repaired = YES;
+            value = afterValue;
+            isSpoofed = YES;
+        }
+    }
+
     NSDictionary *breadcrumb = [NSDictionary dictionaryWithContentsOfFile:kOITIGestaltBackupBreadcrumbPath];
     BOOL haveBreadcrumb = [breadcrumb[@"BackupCaptured"] boolValue];
     BOOL originalPresent = [breadcrumb[@"OriginalValuePresent"] boolValue];
@@ -229,6 +250,10 @@ void OITIRunStartupSelfCheck(void) {
     }
     if (backupSuspect && !backupHoldsSpoofValue) {
         [sLog logTag:@"CHECK" format:@"INFO the backup was repaired: the original is recorded as absent, so turning islandEnabled off (or uninstalling) removes the key and lets iOS recompute the real value"];
+    }
+    if (repaired) {
+        warned = YES;
+        [issues addObject:@"Insula has just set up the Island identity (the Insula switch was on, but the device identity did not have it yet). Respring once more to show the Island."];
     }
     if (!warned) {
         [sLog logTag:@"CHECK" format:@"OK spoof state matches islandEnabled"];

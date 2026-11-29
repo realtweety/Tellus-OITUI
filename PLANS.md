@@ -42,13 +42,45 @@ Update All installs only packages that are newer, in this order: OITCore, Insula
 - Releases up to 0.4.1 are not signed: Tellus does not install them (they can be installed by hand with Sileo, Zebra or dpkg). Releases from 0.4.2 on are signed.
 - Insula is built and tested for rootless jailbreaks on iOS 16. The documented test device is an iPhone 8 Plus running iOS 16.7.16 with Dopamine. Other iOS versions and roothide are not supported.
 - Notifications, Download Progress and Status Bar functionality remain experimental.
+- Notched phones (the iPhone X first) are untested by the owner: their device table rows are inherited from the old code, not measured (`DEVICES.md`).
 - Double Tap Opens Tellus only works while the Island's pill reaches into the status bar strip at the top of the screen; at the stock position of a phone without an Island (an iPhone 8 Plus) it does not, and the Island has to be moved up with Use Custom Position.
 
 Treat these as real support boundaries. Do not describe untested combinations as supported.
 
 ## Accepted work
 
-None at the moment. The three small Insula items accepted by the owner on 27 Nov 2026 (private-browsing downloads shown like any other, the Double Tap hit zone that follows the Island, the optional download completion haptic) shipped in OITUI 0.4.4; see `OVERVIEW.md`.
+Two items, in this order. The first has priority over the second until its issues are resolved.
+
+### 1. Issues reported by testers
+
+The owner asked for testers in a Discord server; every reported issue is worked until it is fixed, explained or closed with the reporter's answer. Reports so far (an iPhone X, iOS 16.7.16, Dopamine rootless):
+
+- **A fresh install on a phone without an Island must show the Island by the normal steps**, also when the Insula switch was turned on before Insula was loaded (the first report: switch on, Island identity never written, only a warning in the log). Acceptance: reproduced on the owner's phone, fixed, and Tellus says what to do when one more respring is needed.
+- **On notched phones the Island and the status bar must work together** (reported: the status bar does not move for the Island, for example while charging or recording). Acceptance: understood from the reporter's answers and logs; either fixed or the supported Status Bar Layout choice documented with what it does on that phone.
+- **Notifications on notched phones must line up under the Island** (reported). Acceptance: the device table row for that phone measured on the device (`DEVICES.md`) or the custom position values documented; the row is no longer only inherited.
+- **The odd behaviour when a screen recording ends** (reported by a tester and seen by the owner on his iPhone 8 Plus). Acceptance: described, reproduced with a log, and fixed or explained.
+- Anything else a tester reports enters this list.
+
+### 2. Island content architecture
+
+Outcome: Insula's Island content (notices and notifications, Download Progress, the hello animation, later more) runs on one internal mechanism, so that activities stop replacing each other. Nothing here is a public SDK.
+
+Preparation, before any code of the mechanism:
+
+- **A wider test base.** Testers, with a stated wish for owners of a hardware Dynamic Island, because the owner's phone has none. The baseline for them is the latest release.
+- **Validation of the existing notification stack** (Compact and Wide layouts, real delivery paths, timeouts over longer intervals), so there is a baseline to compare against after the move.
+- **A log-only research build** of the Island's content: what exists at a time, who registers it, in what order, and how Apple's own elements (timer, music, charging) coexist with Insula's.
+- **A written design, agreed with the owner before any code:** the provider interface, the queue rules (priority, interruption, timeouts), failure handling (safe mode and the respring-loop guard), Apple Mode behaviour, and performance budgets from on-device measurements.
+
+Phases, each shippable on its own:
+
+1. The internal provider mechanism, with Download Progress moved onto it and no change in look or behaviour.
+2. Notifications and the hello animation moved over, again unchanged.
+3. The queue (priority and interruption rules): the first user-visible change.
+
+Acceptance for every phase: a device check, the safe-mode path re-tested, no regression in the existing features, and a way back. One feature moves at a time.
+
+Rules: if this work is delayed by smaller things, the small things stop and the big work is made shippable and released. At most two small items are chosen up front: the PC-side tester-report parser (no product change) and several simultaneous downloads (it rides on the queue). Everything else waits in `IDEAS.md`.
 
 New work enters this file only after the owner explicitly accepts it from `IDEAS.md`. The optional update check at Tellus launch and the release tool (`status`, `verify`, `candidate`, `release`, all used for real) are done and shipped (see `OVERVIEW.md`).
 

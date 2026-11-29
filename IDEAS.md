@@ -50,6 +50,7 @@ Rules for this file:
 
 ### Appearance, configuration and interaction
 
+- **Research: Island at its original position while a screenshot is taken.** Suggested by a Discord user for people who use a custom position. Unknown: which SpringBoard class or notification fires before the capture, whether the capture contains the Island at all (an idle Island on a phone without hardware is often not drawn), and that moving the window would be visible as a jump. A cleaner variant may be hiding the Island from screenshots. A log-only discovery probe exists in the work builds (trigger file `/tmp/OITIScreenshotProbe.trigger`, tag `SHOTPROBE`; never released). The owner wants to look into it; it is not in `PLANS.md`.
 - **Candidate: Presets.** One-tap configurations such as Minimal, Stock-like and Compact.
 - **Candidate: Export/import all settings.** Back up or transfer a configuration as a file. The format needs a schema version, value validation, defaults for missing keys, and rejection of malformed input.
 - **Research: Live Settings preview.** Preview the Island at the selected size and appearance. It must match real behaviour closely enough not to mislead; a decorative approximation is not useful.
