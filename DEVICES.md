@@ -21,6 +21,8 @@ Progress, Hello. "Independent in the code" is not "tested": the only device any 
 
 ## 2. What "verified" means in the table today
 
+First tester report (29 Nov 2026): an iPhone X (`iPhone10,3`, iOS 16.7.16, Dopamine rootless) runs Insula 0.4.2 with the inherited row `iPhone X, islandY 20.5, banner 375x812`; he reports that the status bar does not move for the Island and that notifications are not aligned under it. Nothing is measured for that phone yet; see `PLANS.md` (tester issues) and `LEARNINGS.md`.
+
 `verified = YES` is inherited. The table was generated from six if/else chains in the old `Tweak.xm`, and `verified = NO` marks
 the offsets that the original comments flagged as guesses. So `YES` means "not flagged as a guess upstream" (seven of 17 rows).
 The project docs record no measurement (no log, no screenshot) for any of the 17 rows, so none of them is "measured by us".

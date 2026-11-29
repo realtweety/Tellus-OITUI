@@ -50,6 +50,7 @@ Rules for this file:
 
 ### Appearance, configuration and interaction
 
+- **Research: Island at its original position while a screenshot is taken.** Suggested by a Discord user for people who use a custom position. Unknown: which SpringBoard class or notification fires before the capture, whether the capture contains the Island at all (an idle Island on a phone without hardware is often not drawn), and that moving the window would be visible as a jump. A cleaner variant may be hiding the Island from screenshots. The owner wants to look into it; it is not in `PLANS.md`. Findings of the first log-only probe (29 Nov 2026, trigger file `/tmp/OITIScreenshotProbe.trigger`, tag `SHOTPROBE`, work build only; the probe code was removed in the Insula 0.4.3 release preparation; the findings below stay): the idle Island is not in a screenshot, an element is; the only notification is `DSScreenshotTaken`, twice per screenshot and probably after the capture; a candidate hook is `-[_SBMainScreenScreenshotProvider captureScreenshot]` (`LEARNINGS.md`, "Build `-b`, device results"). Next step: a second log-only probe on that method (entry and exit, Island window frame, timing); if it is synchronous and before the capture, the feature is small: lift the position and scale override for that call and restore it right after, behind an off-by-default switch.
 - **Candidate: Presets.** One-tap configurations such as Minimal, Stock-like and Compact.
 - **Candidate: Export/import all settings.** Back up or transfer a configuration as a file. The format needs a schema version, value validation, defaults for missing keys, and rejection of malformed input.
 - **Research: Live Settings preview.** Preview the Island at the selected size and appearance. It must match real behaviour closely enough not to mislead; a decorative approximation is not useful.
@@ -153,7 +154,7 @@ The current documentation is the source of truth when implementation details hav
 - `PLANS.md`: accepted, owner-approved future work.
 - `OVERVIEW.md`: current project state and development history.
 - `LEARNINGS.md`: measured behaviour and technical findings.
-- `COMMANDS.md`: repeatable device-testing and diagnostic procedures.
+- `COMMANDS.md`: the commands and checks for the work in progress (one section at a time).
 - `DEVICES.md`: device identifiers and measurement notes.
 - `DIAGNOSTICS.md`: diagnostic procedures and status-bar investigation notes.
 - `WORKFLOW.md`: build and release workflow, asset and version handling.

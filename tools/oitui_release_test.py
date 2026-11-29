@@ -557,7 +557,7 @@ class ReleaseCommandTest(unittest.TestCase):
     def tool(self, *args, stdin="", env=None):
         return subprocess.run([sys.executable, str(TOOL), *args], input=stdin, text=True, capture_output=True, env=env or self.env)
 
-    def release(self, stdin="y\n0.4.2\n", extra=(), env=None):
+    def release(self, stdin="", extra=(), env=None):
         return self.tool("release", "v0.4.2-rc.1", "--notes-file", str(self.notes), *extra, stdin=stdin, env=env)
 
     def origin_git(self, *args):
@@ -571,7 +571,7 @@ class ReleaseCommandTest(unittest.TestCase):
 
     # ---- the whole release
     def test_full_release(self):
-        result = self.release(stdin="y\n0.4.2\n")
+        result = self.release()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         state = self.state()
         self.assertEqual(state["stable"], "v0.4.2")
@@ -598,7 +598,7 @@ class ReleaseCommandTest(unittest.TestCase):
         self.assertEqual(result.stdout.count("FAIL"), 0)
 
     def test_the_final_release_uses_the_tested_bytes_and_notes(self):
-        self.release(stdin="y\n0.4.2\n")
+        self.release()
         created = [c for c in self.state()["created"] if c["tag"] == "v0.4.2"][0]
         self.assertNotIn("--prerelease", created["args"])
         self.assertIn("--verify-tag", created["args"])
@@ -610,7 +610,7 @@ class ReleaseCommandTest(unittest.TestCase):
         state = self.state()
         state["auto_delete"] = False
         self.write_state(state)
-        result = self.release(stdin="y\n0.4.2\n")
+        result = self.release()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         main = self.origin_git("rev-parse", "main").stdout.strip()
         self.assertEqual(self.origin_git("rev-parse", "experiments").stdout.strip(), main)
@@ -623,19 +623,25 @@ class ReleaseCommandTest(unittest.TestCase):
         self.assert_untouched()
         self.assertEqual(self.git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip(), "experiments")
 
-    def test_wrong_release_number_typed(self):
-        result = self.release(stdin="y\n0.4.3\n")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("not the release number", result.stdout)
-        self.assert_untouched()
+    def test_a_normal_release_asks_nothing(self):
+        result = self.release()                      # no input at all: the command is the decision
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("[y/N]", result.stdout)
+        self.assertNotIn("Type the release number", result.stdout)
+        self.assertNotIn("signing key is safe", result.stdout)
+        self.assertEqual(self.state()["stable"], "v0.4.2")
 
-    def test_declining_the_key_question(self):
-        result = self.release(stdin="n\n")
-        self.assertEqual(result.returncode, 1)
-        self.assert_untouched()
+    def test_a_resumed_run_still_asks_once_and_a_no_stops_it(self):
+        failing = dict(self.env, FAKE_GH_FAIL="release-create")
+        self.release(env=failing)
+        refused = self.release(stdin="n\n")
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("Go on with the rest of the release", refused.stdout)
+        self.assertEqual(self.state()["stable"], "v0.4.1")                         # nothing more was done
+        self.assertIn("v0.4.2-rc.1", self.state()["releases"])
 
     def test_notes_are_required(self):
-        result = self.tool("release", "v0.4.2-rc.1", stdin="y\n0.4.2\n")
+        result = self.tool("release", "v0.4.2-rc.1")
         self.assertEqual(result.returncode, 1)
         self.assertIn("--notes-file", result.stdout)
         self.assert_untouched()
@@ -739,7 +745,7 @@ class ReleaseCommandTest(unittest.TestCase):
 
     def test_a_merge_commit_that_differs_from_the_reviewed_tree_stops_before_tagging(self):
         tampering = dict(self.env, FAKE_GH_TAMPER="1")
-        result = self.release(stdin="y\n0.4.2\n", env=tampering)
+        result = self.release(env=tampering)
         self.assertEqual(result.returncode, 1)
         self.assertIn("merged tree differs", result.stdout)
         self.assertNotIn("v0.4.2", self.origin_git("tag", "-l").stdout.split())
@@ -749,7 +755,7 @@ class ReleaseCommandTest(unittest.TestCase):
     # ---- an interrupted run can be repeated
     def test_resume_after_a_failed_release_creation(self):
         failing = dict(self.env, FAKE_GH_FAIL="release-create")
-        first = self.release(stdin="y\n0.4.2\n", env=failing)
+        first = self.release(env=failing)
         self.assertEqual(first.returncode, 1)
         self.assertIn("v0.4.2", self.origin_git("tag", "-l").stdout.split())       # merged and tagged ...
         self.assertEqual(self.state()["stable"], "v0.4.1")                         # ... but not released
@@ -765,7 +771,7 @@ class ReleaseCommandTest(unittest.TestCase):
 
     def test_resume_when_only_the_cleanup_is_left(self):
         failing = dict(self.env, FAKE_GH_FAIL="release-create")
-        self.release(stdin="y\n0.4.2\n", env=failing)
+        self.release(env=failing)
         self.release(stdin="y\n")
         third = self.release(stdin="y\n")                                         # everything is done: it changes nothing more
         self.assertEqual(third.returncode, 0, third.stdout + third.stderr)
@@ -773,7 +779,7 @@ class ReleaseCommandTest(unittest.TestCase):
 
     def test_cleanup_refuses_to_delete_a_work_branch_with_extra_work(self):
         failing = dict(self.env, FAKE_GH_FAIL="release-create")
-        self.release(stdin="y\n0.4.2\n", env=failing)
+        self.release(env=failing)
         self.git("switch", "-q", "experiments")
         (self.repo / "extra.md").write_text("unmerged work\n")
         self.git("add", "-A")

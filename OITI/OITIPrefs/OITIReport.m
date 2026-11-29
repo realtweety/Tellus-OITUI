@@ -120,7 +120,10 @@ static NSString *OITIReportEnvironmentChecks(NSString *bundlePath) {
     NSOperatingSystemVersion version = [NSProcessInfo processInfo].operatingSystemVersion;
     [text appendFormat:@"iOS %ld.%ld.%ld: %@\n", (long)version.majorVersion, (long)version.minorVersion, (long)version.patchVersion,
      version.majorVersion == 16 ? @"the iOS version Insula is built and tested for (16)" : @"outside what Insula is built and tested for (iOS 16): some features may not work"];
-    NSString *layout = [bundlePath hasPrefix:@"/var/jb/"] ? @"rootless (/var/jb)" : ([bundlePath containsString:@".jbroot"] ? @"roothide (the path has .jbroot-)" : @"not recognized");
+    // A rootless jailbreak shows its real path when the bundle path is resolved: /var/jb is a link to
+    // /private/preboot/<hash>/<jailbreak>-<id>/procursus (a Dopamine rootless report on an iPhone X, 29 Nov 2026, said "not recognized").
+    BOOL rootless = [bundlePath hasPrefix:@"/var/jb/"] || ([bundlePath hasPrefix:@"/private/preboot/"] && [bundlePath containsString:@"/procursus/"]);
+    NSString *layout = rootless ? @"rootless (/var/jb, or its real path under /private/preboot)" : ([bundlePath containsString:@".jbroot"] ? @"roothide (the path has .jbroot-)" : @"not recognized");
     [text appendFormat:@"Jailbreak layout, guessed from the Settings bundle path: %@ (Insula is built for rootless)\n", layout];
     Class provider = objc_getClass("_UIStatusBarVisualProvider_iOS");
     SEL selector = NSSelectorFromString(@"visualProviderSubclassForScreen:visualProviderInfo:");
