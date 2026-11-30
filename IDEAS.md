@@ -50,7 +50,6 @@ Rules for this file:
 
 ### Appearance, configuration and interaction
 
-- **Research: Island at its original position while a screenshot is taken.** Suggested by a Discord user for people who use a custom position. Unknown: which SpringBoard class or notification fires before the capture, whether the capture contains the Island at all (an idle Island on a phone without hardware is often not drawn), and that moving the window would be visible as a jump. A cleaner variant may be hiding the Island from screenshots. The owner wants to look into it; it is not in `PLANS.md`. Findings of the first log-only probe (29 Nov 2026, trigger file `/tmp/OITIScreenshotProbe.trigger`, tag `SHOTPROBE`, work build only; the probe code was removed in the Insula 0.4.3 release preparation; the findings below stay): the idle Island is not in a screenshot, an element is; the only notification is `DSScreenshotTaken`, twice per screenshot and probably after the capture; a candidate hook is `-[_SBMainScreenScreenshotProvider captureScreenshot]` (`LEARNINGS.md`, "Build `-b`, device results"). Next step: a second log-only probe on that method (entry and exit, Island window frame, timing); if it is synchronous and before the capture, the feature is small: lift the position and scale override for that call and restore it right after, behind an off-by-default switch.
 - **Candidate: Presets.** One-tap configurations such as Minimal, Stock-like and Compact.
 - **Candidate: Export/import all settings.** Back up or transfer a configuration as a file. The format needs a schema version, value validation, defaults for missing keys, and rejection of malformed input.
 - **Research: Live Settings preview.** Preview the Island at the selected size and appearance. It must match real behaviour closely enough not to mislead; a decorative approximation is not useful.
@@ -66,7 +65,7 @@ Rules for this file:
 
 - **Candidate: PC-side tester-report parser.** Turn pasted tester reports into a compatibility table (device model, iOS version, package versions, settings, reported results). Keep privacy-sensitive content out of the report and the table.
 - **Candidate: Developer/debug overlay.** Optionally show measured FPS, render time, active Island state and similar values. Developer-focused; show only what can genuinely be measured.
-- **Candidate: Copy Report layout line when the report is built in SpringBoard.** The report reads the jailbreak layout from the Settings bundle path and shows `not recognized` plus the SpringBoard path when the Settings class is not loaded. A small fix takes the path of the Insula library instead; a work build carries it (untested). Cosmetic; one line of the report.
+- **Candidate: Copy Report layout line when the report is built in SpringBoard.** The report reads the jailbreak layout from the Settings bundle path and shows `not recognized` plus the SpringBoard path when the Settings class is not loaded. A small fix takes the path of the Insula library instead; it is in the code and the owner saw it work on the iPhone 8 Plus; it waits for a release. Cosmetic; one line of the report.
 - **Low fit: More diagnostic controls.** Revisit only if the existing Insula diagnostics in Settings and Tellus's Insula Status page leave a concrete support problem unsolved. Do not build duplicate diagnostics surfaces.
 
 ---

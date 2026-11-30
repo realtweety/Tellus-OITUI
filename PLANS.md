@@ -49,7 +49,7 @@ Treat these as real support boundaries. Do not describe untested combinations as
 
 ## Accepted work
 
-Two items, in this order. The first has priority over the second until its issues are resolved.
+Three items. The first has priority over the others until its issues are resolved (`WORKFLOW.md`, "Release priorities"). The third is put aside by the owner for now.
 
 ### 1. Issues reported by testers
 
@@ -82,6 +82,18 @@ Acceptance for every phase: a device check, the safe-mode path re-tested, no reg
 Rules: if this work is delayed by smaller things, the small things stop and the big work is made shippable and released. At most two small items are chosen up front: the PC-side tester-report parser (no product change) and several simultaneous downloads (it rides on the queue). Everything else waits in `IDEAS.md`.
 
 New work enters this file only after the owner explicitly accepts it from `IDEAS.md`. The optional update check at Tellus launch and the release tool (`status`, `verify`, `candidate`, `release`, all used for real) are done and shipped (see `OVERVIEW.md`).
+
+### 3. The Island and screenshots
+
+A Discord user suggested that, for people with a custom position, a screenshot shows the Island at its original position, or without it. The owner does not find the feature very useful himself and has put it aside for now: nothing is done on it until he says so.
+
+Outcome (open until a way exists): the Island is drawn at its original position in a screenshot, or hidden from it. An off-by-default setting.
+
+Findings so far (details in `LEARNINGS.md`): an idle Island is not in a screenshot, one that shows something is, at the custom position; `DSScreenshotTaken` comes twice per screenshot and probably after the capture; the four SpringBoard methods wrapped by the second probe (`captureScreenshot` and three neighbours) are not called for a button screenshot on the iPhone 8 Plus, so the capture happens somewhere else.
+
+When resumed: one more log-only round (a short call stack when `DSScreenshotTaken` fires, the methods of `SSScreenCapturer` and similar classes, the remaining screenshot classes of SpringBoard). Stop rule: if that finds no safe point before the capture, the item is closed with the findings written down.
+
+Acceptance: tested on a phone with the Island showing content, no visible jump or flicker on the screen, the safe-mode path intact. The log-only probe code in `OITIDumpTriggers.xm` must be removed before any release candidate unless this work is resumed first.
 
 ## Ongoing updater requirements
 

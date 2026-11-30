@@ -56,7 +56,7 @@ A commit on `main` is not automatically a release. A release is a version tag pl
 
 ## Release priorities
 
-Agreed with the owner on 30 Nov 2026. This is the order of work and the size of a release.
+Agreed with the owner on 29 Nov 2026 (phone time). This is the order of work and the size of a release.
 
 1. **Anything broken comes first.** A bug, a regression, an install or update that does not work right, anything that makes Insula or Tellus unusable or wrong, whether a tester, any other third party or the owner found it. Everything in progress is put down: the report is reproduced, fixed, checked and shipped as soon as possible, as a patch release, without waiting for the count below. Then the earlier work is picked up again where it stopped.
 2. **Suggestions from testers and other third parties come next** (a step below broken things). They are answered and triaged promptly, with what it would take to build them. They are built only when the owner moves them into `PLANS.md` (`IDEAS.md` rules).
