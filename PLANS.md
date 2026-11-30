@@ -25,12 +25,12 @@ These are process rules, not release assignments:
 
 ## Current baseline
 
-The latest published release is [OITUI 0.4.4](https://github.com/realtweety/Tellus-OITUI/releases/tag/v0.4.4):
+The latest published release is [OITUI 0.4.5](https://github.com/realtweety/Tellus-OITUI/releases/tag/v0.4.5):
 
 | Package | Published version |
 |---|---:|
 | OITCore | `0.1.0` |
-| Insula (formerly OITI) | `0.4.2` |
+| Insula (formerly OITI) | `0.4.3` |
 | Tellus | `0.1.4` |
 
 Releases from 0.4.2 on are signed: Tellus verifies an Ed25519 signature of `SHA256SUMS` (`SHA256SUMS.sig`) before it installs anything, and never installs a version lower than the installed one. 0.4.4 changed Insula (private-browsing downloads shown like any other, the Double Tap zone follows the Island, the optional Completion Haptic) and Tellus (the Completion Haptic switch and corrected footers, now needing Insula 0.4.2); the OITCore file is byte-identical to the earlier releases. The Island position fix of 0.4.1 has not been confirmed by the person who reported the problem, and the owner's iPhone 8 Plus never had the bug.
@@ -55,7 +55,6 @@ Two items, in this order. The first has priority over the second until its issue
 
 The owner asked for testers in a Discord server; every reported issue is worked until it is fixed, explained or closed with the reporter's answer. Reports so far (an iPhone X, iOS 16.7.16, Dopamine rootless):
 
-- **A fresh install on a phone without an Island must show the Island by the normal steps**, also when the Insula switch was turned on before Insula was loaded (the first report: switch on, Island identity never written, only a warning in the log). Acceptance: reproduced on the owner's phone, fixed, and Tellus says what to do when one more respring is needed.
 - **On notched phones the Island and the status bar must work together** (reported: the status bar does not move for the Island, for example while charging or recording). Acceptance: understood from the reporter's answers and logs; either fixed or the supported Status Bar Layout choice documented with what it does on that phone.
 - **Notifications on notched phones must line up under the Island** (reported). Acceptance: the device table row for that phone measured on the device (`DEVICES.md`) or the custom position values documented; the row is no longer only inherited.
 - **The odd behaviour when a screen recording ends** (reported by a tester and seen by the owner on his iPhone 8 Plus). Acceptance: described, reproduced with a log, and fixed or explained.

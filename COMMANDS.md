@@ -91,102 +91,33 @@ Expected: the real run asks nothing; `verify` ends with `verdict: signed, comple
 
 ## Current section
 
-## 55. The 0.4.5 release: OITUI 0.4.5 = Insula 0.4.3, Tellus 0.1.4 (unchanged), OITCore 0.1.0 (unchanged)
+## 56. Work build OITI-exp-2026-11-30-a: Copy Report layout line and the screenshot capture probe
 
-Status: written and checked offline in the container (`bash tools/offline_check.sh`: 36 files `errors=0`, ending `FAILED` as expected without an SDK; `check_settings.py`, `check_ctor_path.py`, `oitui_release_test.py` 51 tests OK). Not built by CI, not tested as a candidate. The release number 0.4.5 is my proposal: change it before step 2 if you want another. Changes since build `-b`: the screenshot probe is removed (`OITIDumpTriggers.xm` is identical to `main`), Insula `0.4.3` (`OITI/control`, build tags `OITI-0.4.3`, `OITIPrefs-0.4.3`). What ships: the first-run Island repair (device-tested on the 8 Plus in build `-b`, key absent) and the Copy Report layout guess for a rootless path under `/private/preboot/` (never looked at on a device). Tellus and OITCore are not rebuilt: the tool attaches the byte-identical files of the releases that first shipped them.
+Status: written and checked offline in the container (`bash tools/offline_check.sh`: 36 files `errors=0`; the 27 `OBJECT FAIL` lines are the same without my change, there is no SDK here; `check_settings.py`, `check_ctor_path.py` and `oitui_release_test.py` OK). Not built by CI, not tested on a phone. A work build: Insula stays `0.4.3`, only the build tag changes. Two things in it: (1) the Copy Report takes the jailbreak layout from the path of Insula's own library when it is built inside SpringBoard (the 8 Plus report said `not recognized` with the SpringBoard path); (2) a log-only probe that wraps `-[_SBMainScreenScreenshotProvider captureScreenshot]` and three neighbouring methods and logs when they run and where the Island is, to learn whether lifting the position and scale override around a screenshot can work. The probe changes nothing on the screen.
 
-**1. Apply, push, wait for CI** (Arch PC, fish):
+**1. Apply, push, wait for CI, install** with the standard blocks above. Archive: `oitui-shot-probe-a.tar.gz`. Commit message: `Work build 2026-11-30-a: Copy Report layout line, screenshot capture probe`. This archive also contains the post-0.4.5 docs update (the `oitui-docs-0.4.5.tar.gz` files), so apply this one and skip that one. `git status --short` must show exactly 9 modified files, none untracked: `COMMANDS.md`, `DIAGNOSTICS.md`, `IDEAS.md`, `LEARNINGS.md`, `OVERVIEW.md`, `PLANS.md`, `OITI/Diagnostics/OITIDumpTriggers.xm`, `OITI/OITIPrefs/OITIReport.m`, `OITI/Tweak.xm`. If you already committed the docs archive, only 7 differ (`COMMANDS.md`, `DIAGNOSTICS.md`, `IDEAS.md`, `OVERVIEW.md` and the three code files): tell me what you see. The build line after the install must say `build=OITI-exp-2026-11-30-a`.
 
-```
-tar -xzf ~/Downloads/oitui-0.4.3-a.tar.gz -C ~/OITUI
-cd ~/OITUI
-git status --short
-```
+**2. The layout line** (Log Detail does not matter). Tellus > Diagnostics > Copy Report (short), paste it into a file or a message and send me its first 12 lines. Expected: a line `Insula library path (the Settings bundle is not loaded in this process; shows the jailbreak layout): /var/jb/...` (or a `/private/preboot/...` path) and `Jailbreak layout, guessed from the path above: rootless`. Then Settings > Insula > Diagnostics > Copy Report (short) and send the same lines. Expected there: `Settings bundle path (shows the jailbreak layout): ...` and `rootless`. A `not recognized` in either is the answer I need, send it.
 
-Expected: 10 modified files, none untracked: `COMMANDS.md`, `DIAGNOSTICS.md`, `IDEAS.md`, `LEARNINGS.md`, `OVERVIEW.md`, `OITI/Diagnostics/OITIDumpTriggers.xm`, `OITI/OITIPrefs/OITIRootListController.m`, `OITI/Safety/OITISafety.xm`, `OITI/Tweak.xm`, `OITI/control`. If the list differs, stop and tell me. Then:
+**3. Start the probe** (Log Detail must be Detailed: your last report showed 1, so it is; if you changed it, set it in Tellus > Diagnostics and respring). Then:
 
 ```
-git add -A
-git commit -m "0.4.5 release preparation: Insula 0.4.3, screenshot probe removed"
-git push origin experiments
-git rev-parse HEAD origin/experiments
-gh run watch --repo realtweety/Tellus-OITUI --exit-status (gh run list --repo realtweety/Tellus-OITUI --workflow=build-oiti.yml --branch experiments --limit 1 --json databaseId --jq '.[0].databaseId')
+ssh -p 2222 root@127.0.0.1 'touch /tmp/OITIScreenshotProbe.trigger'
 ```
 
-Expected: the same hash twice, then a green run. A red run: tell me the failing step (an `upload-artifact` `ENOTFOUND` is a runner error: `gh run rerun <id> --failed --repo realtweety/Tellus-OITUI`, no commit). I have not seen CI for `60e36d4` or later: tell me what it says for this one.
+Wait 3 seconds. The probe runs for 120 seconds: do steps 4 to 6 inside that time. If you miss it, touch the file again.
 
-**2. Release build of HEAD, then the candidate:**
+**4. Three screenshots, one after another**, with the hardware buttons, each about 10 seconds apart, in this order: (A) nothing in the Island; (B) music playing so the Island shows it; (C) the same as B once more. Your Island settings as they are now (custom position and scale on).
 
-```
-gh workflow run release-oiti.yml --ref experiments --repo realtweety/Tellus-OITUI
-gh run watch --repo realtweety/Tellus-OITUI --exit-status (gh run list --repo realtweety/Tellus-OITUI --workflow=release-oiti.yml --limit 1 --json databaseId --jq '.[0].databaseId')
-oitui-release candidate 0.4.5 --dry-run
-rm -rf ~/Downloads/oiti-release-v0.4.5-rc.1
-oitui-release candidate 0.4.5
-```
+**5. Look at the three screenshots in Photos** and answer for each (the Island visible in the picture or not; if visible, is it at the position you see on screen, or at the original position): A, B, C. Also: did you see the Island jump or flicker when you took them?
 
-Expected from the real run: the three packages, Tellus and OITCore marked as byte-identical files of earlier releases; `Sign this SHA256SUMS ...? [y/N]` (then the key passphrase); `ok   signed; the primary key built into the helper accepts it`; the publish question; then four `ok` lines. If the tool marks Tellus as rebuilt instead, stop and tell me.
-
-**3. Put the phone back on the 0.4.4 release** (removes the `+debug` builds; Insula `0.4.2`, Tellus `0.1.4`, OITCore `0.1.0` go on by hand):
+**6. Read the log:**
 
 ```
-rm -rf ~/Downloads/oiti-v044; gh release download v0.4.4 --repo realtweety/Tellus-OITUI -D ~/Downloads/oiti-v044
-ls ~/Downloads/oiti-v044
-ssh -p 2222 root@127.0.0.1 'rm -rf /var/mobile/oiti-044; mkdir /var/mobile/oiti-044'
-scp -P 2222 ~/Downloads/oiti-v044/*.deb root@127.0.0.1:/var/mobile/oiti-044/
-ssh -p 2222 root@127.0.0.1 'export PATH=$PATH:/var/jb/usr/bin; dpkg -i /var/mobile/oiti-044/*.deb; for p in com.wilburt.oitcore com.wilburt.oiti com.wilburt.tellus; do dpkg -s $p | grep Version; done; sbreload'
+ssh -p 2222 root@127.0.0.1 'grep -E "START build=|SHOTPROBE|ISLANDFRAME" /tmp/OITIDebug.log | tail -n 150' > ~/Downloads/shotprobe.log
+wc -c ~/Downloads/shotprobe.log
 ```
 
-Expected: `ls` shows three `.deb` files, `SHA256SUMS` and `SHA256SUMS.sig`; versions `0.1.0`, `0.4.2`, `0.1.4`, no `+debug`.
+Expected: four `WRAP` lines (`wrapped`, or `left alone` with the encoding, or `not found`: all are data), then for each screenshot `ENTER`/`EXIT` pairs for `captureScreenshot` and the neighbours, an `AFTER` line 150 ms after `captureScreenshot` returned, and `NOTIFICATION DSScreenshotTaken` lines. Send me the file. If SpringBoard respringed when you took a screenshot, send the log anyway and run `ssh -p 2222 root@127.0.0.1 'rm -f /tmp/OITIScreenshotProbe.trigger'`: the wrapping does not survive a respring.
 
-**4. Update All from Tellus:** About > Check for Updates > menu > Include Pre-releases on. Expected: only Insula `0.4.3` is offered (Tellus and OITCore are up to date). Run Update All, respring if asked, then:
-
-```
-ssh -p 2222 root@127.0.0.1 'export PATH=$PATH:/var/jb/usr/bin; for p in com.wilburt.oitcore com.wilburt.oiti com.wilburt.tellus; do dpkg -s $p | grep Version; done; grep "START build=" /tmp/OITIDebug.log | tail -n 1'
-```
-
-Expected: `0.1.0`, `0.4.3`, `0.1.4`, and `build=OITI-0.4.3`.
-
-**5. The first-run repair on the candidate** (the 8 Plus, Log Detail Normal). Turn the Island switch in Tellus OFF and wait until it has finished, then:
-
-```
-ssh -p 2222 root@127.0.0.1 'export PATH=$PATH:/var/jb/usr/bin; defaults write com.wilburt.oiti.prefs islandEnabled -bool true; sbreload'
-```
-
-Wait about 30 seconds (an `sbreload` over ssh starts SpringBoard twice, the check runs in the second launch), then:
-
-```
-ssh -p 2222 root@127.0.0.1 'grep -E "CHECK|GESTALT" /tmp/OITIDebug.log | tail -n 12'
-```
-
-Expected: `[CHECK] REPAIR islandEnabled is ON but the cache does not hold 2556 ((absent))`, `[GESTALT] islandEnabled ON requested`, `cache set to 2556 ok=1`, `[CHECK] REPAIR done (write ok=1, cache now 2556)`. Open Tellus > Diagnostics > Insula Status: it says Insula has just set up the Island identity and to respring once more. Respring once more: the same `grep` ends with `[CHECK] OK spoof state matches islandEnabled`, and the Island is back. If the `REPAIR` lines are missing, tell me before going on.
-
-**6. The checks** (yes or no each; what you saw). Settings as you normally use them.
-
-1. The Island switch in Tellus and in Settings > Insula both agree with each other and with what you see (Island shown when on).
-2. Settings > Insula shows `0.4.3` at the bottom and every page opens; every Tellus page opens.
-3. A banner Island still appears and opens its app when tapped; the status bar tap still scrolls an app to the top.
-4. A real App Store download or install shows progress as before.
-5. Settings > Insula > Diagnostics > Copy Report: the session line says `OITI-0.4.3`, and the Jailbreak layout line says rootless (paste that line: the new guess has not been looked at before).
-
-Tell me the answers. I give you an honest readiness verdict from them. The root helper and Tellus are unchanged, so the helper tamper tests are not repeated.
-
-**7. Release notes, then the release.** Notes to a file outside the repository (fish; no apostrophes on purpose):
-
-```
-printf '%s\n' '## What is new in OITUI 0.4.5' '' '**Insula 0.4.3**' '' '- Fixes a fresh install on a phone without a Dynamic Island: if the Insula switch was turned on before Insula was loaded (for example in Tellus right after installing), the Island identity was never written and the Island never appeared. Insula now repairs this when it starts and Tellus (Diagnostics > Insula Status) tells you to respring once more.' '- Copy Report now recognises a rootless jailbreak by the real path under /private/preboot, instead of saying the layout is not recognized.' '' 'Tellus 0.1.4 and OITCore 0.1.0 are unchanged.' > ~/Downloads/oiti-0.4.5-notes.md
-cat ~/Downloads/oiti-0.4.5-notes.md
-```
-
-Then, only when we both agree it is ready:
-
-```
-oitui-release release v0.4.5-rc.1 --notes-file ~/Downloads/oiti-0.4.5-notes.md --dry-run
-oitui-release release v0.4.5-rc.1 --notes-file ~/Downloads/oiti-0.4.5-notes.md
-oitui-release verify v0.4.5
-git rev-parse main experiments origin/experiments
-```
-
-Expected: five `ok` lines in the dry run and `[dry-run] nothing was changed`; the real run asks nothing; `verify` ends with `verdict: signed, complete and consistent`.
-
-**8. Cleanup.** The tool deletes only its own candidate; `v0.4.1-rc.1` is still on GitHub (your decision). Remove `/var/mobile/oiti-044` on the phone and `~/Downloads/oiti-v044`. After the release I give you the docs update (`OVERVIEW.md`, `PLANS.md`, `COMMANDS.md`, `LEARNINGS.md`, `IDEAS.md`) to commit.
+**7. Afterwards** set Log Detail back to Normal (Tellus > Diagnostics). The packages stay on the phone until the next build or release.

@@ -124,7 +124,7 @@ static NSString *OITIReportEnvironmentChecks(NSString *bundlePath) {
     // /private/preboot/<hash>/<jailbreak>-<id>/procursus (a Dopamine rootless report on an iPhone X, 29 Nov 2026, said "not recognized").
     BOOL rootless = [bundlePath hasPrefix:@"/var/jb/"] || ([bundlePath hasPrefix:@"/private/preboot/"] && [bundlePath containsString:@"/procursus/"]);
     NSString *layout = rootless ? @"rootless (/var/jb, or its real path under /private/preboot)" : ([bundlePath containsString:@".jbroot"] ? @"roothide (the path has .jbroot-)" : @"not recognized");
-    [text appendFormat:@"Jailbreak layout, guessed from the Settings bundle path: %@ (Insula is built for rootless)\n", layout];
+    [text appendFormat:@"Jailbreak layout, guessed from the path above: %@ (Insula is built for rootless)\n", layout];
     Class provider = objc_getClass("_UIStatusBarVisualProvider_iOS");
     SEL selector = NSSelectorFromString(@"visualProviderSubclassForScreen:visualProviderInfo:");
     BOOL hasSelector = provider && class_getClassMethod(provider, selector) != NULL;
@@ -163,8 +163,23 @@ NSString *OITIReportBuild(BOOL full) {
         if ([NSThread isMainThread]) readScreen(); else dispatch_sync(dispatch_get_main_queue(), readScreen);
         NSISO8601DateFormatter *formatter = [[NSISO8601DateFormatter alloc] init];
         NSInteger level = [[OITPreferences preferencesWithDomain:kOITIReportDomain] integerForKey:@"DiagnosticsLevel" default:0];
+        // The jailbreak layout is read from a path of Insula's own files. In Settings that is the preference bundle; the same code also
+        // runs inside SpringBoard (the report Tellus asks for), where the Settings class is not loaded and the main bundle is
+        // SpringBoard.app, which says nothing about the layout (an iPhone 8 Plus report from Tellus, 29 Nov 2026, said "not recognized"
+        // with the SpringBoard path). There the path of this library is used instead.
         Class settingsController = NSClassFromString(@"OITIBaseListController");
-        NSBundle *bundle = settingsController ? [NSBundle bundleForClass:settingsController] : [NSBundle mainBundle];
+        NSString *layoutPath = nil;
+        BOOL pathIsSettingsBundle = NO;
+        if (settingsController) {
+            layoutPath = [NSBundle bundleForClass:settingsController].bundlePath;
+            pathIsSettingsBundle = layoutPath.length > 0;
+        }
+        if (!layoutPath.length) {
+            static char sReportImageAnchor;
+            Dl_info imageInfo;
+            if (dladdr((const void *)&sReportImageAnchor, &imageInfo) && imageInfo.dli_fname) layoutPath = [NSString stringWithUTF8String:imageInfo.dli_fname];
+        }
+        if (!layoutPath.length) layoutPath = [NSBundle mainBundle].bundlePath;
 
         // the log sections first (they also give the newest session line), then the report in reading order
         NSString *logInfo = nil, *latestSession = nil, *prefsLogInfo = nil;
@@ -178,9 +193,11 @@ NSString *OITIReportBuild(BOOL full) {
         [report appendFormat:@"Machine: %@%@\n", machine, profile ? [NSString stringWithFormat:@" (%s)", profile->name] : @" (not in Insula's device table)"];
         [report appendFormat:@"iOS: %@\n", [NSProcessInfo processInfo].operatingSystemVersionString];
         [report appendFormat:@"Screen: %@\n", screenText];
-        [report appendFormat:@"Settings bundle path (shows the jailbreak layout): %@\n\n", bundle.bundlePath ?: @"?"];
+        NSString *pathLabel = pathIsSettingsBundle ? @"Settings bundle path (shows the jailbreak layout)"
+                                                   : @"Insula library path (the Settings bundle is not loaded in this process; shows the jailbreak layout)";
+        [report appendFormat:@"%@: %@\n\n", pathLabel, layoutPath ?: @"?"];
         [report appendString:@"== Environment checks ==\n"];
-        [report appendString:OITIReportEnvironmentChecks(bundle.bundlePath ?: @"")];
+        [report appendString:OITIReportEnvironmentChecks(layoutPath ?: @"")];
         [report appendString:@"\n== Insula ==\n"];
         NSString *versionText = OITIReportInstalledVersionText();
         [report appendFormat:@"%@\n", versionText];

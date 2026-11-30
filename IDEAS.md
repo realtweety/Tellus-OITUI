@@ -66,6 +66,7 @@ Rules for this file:
 
 - **Candidate: PC-side tester-report parser.** Turn pasted tester reports into a compatibility table (device model, iOS version, package versions, settings, reported results). Keep privacy-sensitive content out of the report and the table.
 - **Candidate: Developer/debug overlay.** Optionally show measured FPS, render time, active Island state and similar values. Developer-focused; show only what can genuinely be measured.
+- **Candidate: Copy Report layout line when the report is built in SpringBoard.** The report reads the jailbreak layout from the Settings bundle path and shows `not recognized` plus the SpringBoard path when the Settings class is not loaded. A small fix takes the path of the Insula library instead; a work build carries it (untested). Cosmetic; one line of the report.
 - **Low fit: More diagnostic controls.** Revisit only if the existing Insula diagnostics in Settings and Tellus's Insula Status page leave a concrete support problem unsolved. Do not build duplicate diagnostics surfaces.
 
 ---
