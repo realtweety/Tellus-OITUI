@@ -17,6 +17,9 @@ void OITIRunStatusBarDiagnostic(NSString *reason);
 // OITIInstallDump.xm
 void OITIRunInstallDump(NSString *reason);
 
+// OITIContentResearch.xm (Round 1 of the Island content research; log only, DiagnosticsLevel 2)
+void OITIInstallContentResearchHooks(void);
+
 // OITIDumpTriggers.xm
 void OITIUpdateDumpTrigger(void);
 void OITIObserveDumpNotification(void);

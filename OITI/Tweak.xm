@@ -196,7 +196,7 @@
 #import "Shared/OITIMobileGestalt.h"
 
 
-extern NSString * const kOITIBuildTag = @"OITI-exp-2026-11-30-a";
+extern NSString * const kOITIBuildTag = @"OITI-exp-2026-12-02-a";
 static NSString * const kOITIPrefsChangedNotification = @"com.wilburt.oiti/PrefsChanged";
 static NSString * const kOITIClearSafeModeNotification = @"com.wilburt.oiti/ClearSafeMode";
 static NSString * const kOITIRespringNotification = @"com.wilburt.oiti/Respring";
@@ -344,6 +344,9 @@ static void OITIHandleTellusDiagnosticsRequest(void) {
         OITIInstallResearchHooks();
         if (sLog.enabled && sLog.level >= 1) {
             OITIInstallDiagnosticHooks();
+        }
+        if (sLog.enabled && sLog.level >= 2) {
+            OITIInstallContentResearchHooks();   // log only; installed after the diagnostic hooks so it wraps them
         }
         OITIInstallIslandNotificationHooks();
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{

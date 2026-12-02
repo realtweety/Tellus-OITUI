@@ -91,4 +91,65 @@ Expected: the real run asks nothing; `verify` ends with `verdict: signed, comple
 
 ## Current section
 
-None. The next section is written when the next piece of work is ready for the phone.
+**Island content research, round 1 (build `OITI-exp-2026-12-02-a`).** Status: written; `tools/offline_check.sh` passes in the container (compile, link closure and repo guards; not a Theos build); not built by CI; not tested on the phone. It only writes log lines (tag `CONTENT`, DiagnosticsLevel 2) and changes nothing on screen. Plan: `PLANS.md` item 2, "A log-only research build". Steps 5 to 12 need: the PC with `iproxy 2222 22` running, a charger, your AirPods, a second device for the hotspot (optional).
+
+1. **Apply the archive** (Arch PC, fish; cumulative on `8bc444b`).
+
+```
+tar -xzf ~/Downloads/oitui-v045-content-research-round1.tar.gz -C ~/OITUI .
+git -C ~/OITUI status --short
+```
+
+Expected, exactly these seven lines: ` M COMMANDS.md`, ` M DIAGNOSTICS.md`, ` M OITI/Diagnostics/OITIDiagnostics.h`, ` M OITI/Makefile`, ` M OITI/Tweak.xm`, ` M OVERVIEW.md`, `?? OITI/Diagnostics/OITIContentResearch.xm`. If it differs, stop and tell Claude.
+
+2. **Commit and push** (standard block). Expected: `rev-parse` prints one hash twice.
+
+```
+git -C ~/OITUI add -A
+git -C ~/OITUI commit -m "Island content research round 1 (log only)"
+git -C ~/OITUI push origin experiments
+git -C ~/OITUI rev-parse HEAD origin/experiments
+```
+
+3. **Wait for CI** (standard block above). Expected: green.
+4. **Install the CI build on the phone** (standard block above). Expected: the last line names `OITI-exp-2026-12-02-a`.
+5. **Turn level 2 on and respring.** Wait 120 s after the respring (the loop guard counts quick launches).
+
+```
+ssh iphone 'export PATH=/var/jb/usr/bin:/var/jb/bin:$PATH; defaults write com.wilburt.oiti.prefs DiagnosticsLevel -int 2; defaults read com.wilburt.oiti.prefs DiagnosticsLevel'
+ssh -p 2222 root@127.0.0.1 'export PATH=$PATH:/var/jb/usr/bin; sbreload'
+```
+
+Expected: the first command prints `2`; the second returns with no error.
+
+6. **Check the hooks went in.** After the 120 s:
+
+```
+ssh iphone 'export PATH=/var/jb/usr/bin:/var/jb/bin:$PATH; grep -E "READY hooks installed|\[CONTENT\] (Round|hook|invalidate|no invalidate|notification)" /tmp/OITIDebug.log | tail -n 14 | cut -c1-300'
+```
+
+Expected: `READY hooks installed (... level=2)` and `installed` lines for registerElement:, one or more `-invalidate...`, the promotion order and the notification probe. Any `NOT installed` line: paste it, that is a finding.
+
+7. **Charger alone.** Unplug, wait 5 s, plug in, watch the Island until the indicator is gone. Pass: step 13 shows a `CONTENT REGISTER SBChargingSystemApertureElementProvider` line and a `REMOVE` for it.
+8. **Charger and a notice.** Island Notifications on, Apple Mode off. Unplug, wait 5 s, plug in, and while the indicator is up send yourself a test notification your usual way. Write down what you saw. Pass: both elements appear in `REGISTER` lines.
+9. **AirPods alone.** Connect them (case open near the phone or put them in). Write down whether anything appeared on the Island and what. Pass: a `REGISTER` or `NOTE` line near that time (no line is also an answer).
+10. **AirPods and a notice.** Connect them again and send a notification while the Island shows something.
+11. **Timer and music.** Start a 1 minute timer, send a notification during it; then play music and send one during it.
+12. **Lock, unlock, hotspot.** Lock and unlock once. If you have a second device, switch Personal Hotspot on and connect it. Low battery only if it happens by itself.
+13. **Read the log** (no notification text is in these lines):
+
+```
+ssh iphone 'export PATH=/var/jb/usr/bin:/var/jb/bin:$PATH; grep -E "START build=|\[CONTENT\]|\[ELEMENT\] (registered|STACK removed)" /tmp/OITIDebug.log' | cut -c1-420 > ~/Downloads/content-round1.log
+wc -c ~/Downloads/content-round1.log
+```
+
+Expected: a file of a few tens of KB. Attach it, with your notes from steps 7 to 12 (what you saw and roughly when).
+
+14. **Set the level back to Detailed** and respring:
+
+```
+ssh iphone 'export PATH=/var/jb/usr/bin:/var/jb/bin:$PATH; defaults write com.wilburt.oiti.prefs DiagnosticsLevel -int 1; defaults read com.wilburt.oiti.prefs DiagnosticsLevel'
+ssh -p 2222 root@127.0.0.1 'export PATH=$PATH:/var/jb/usr/bin; sbreload'
+```
+
+Expected: prints `1`.
