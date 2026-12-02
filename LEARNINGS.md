@@ -45,6 +45,7 @@ See `DIAGNOSTICS.md` for the OITS tags, trigger file and commands.
 - Shell functions such as a `mark` helper must be defined in the phone's shell, not the Mac's.
 - `/tmp` is sticky: files created by root over SSH cannot be replaced or deleted by `mobile` (SpringBoard). Detect trigger files by modification time rather than by deleting them.
 - `find` does not follow symlinks, so tweak directories behind symlinks (for example `/var/jb/Library/MobileSubstrate/DynamicLibraries`) can be missed. List them directly.
+- `sysctl` is not on the phone's PATH (`uname -m` prints the machine identifier, for example `iPhone10,2`), and `defaults` has no `delete` mode (`Unrecognized mode "delete"`); set a value back with `defaults write` instead.
 
 ## OITI internals (observed in code review)
 
@@ -169,8 +170,9 @@ See `DIAGNOSTICS.md` for the OITS tags, trigger file and commands.
 ## Island notification stack (tested on iPhone 8 Plus, iOS 16.7.16; experimental)
 
 - The owner sent bursts of four test notices and confirmed a visible stack. Capacity is four, ordered oldest to newest. Until build `OITI-exp-2026-11-03-d` Expanded/Wide kept the newest as the main notice and displayed older compact cards in the expanded element's secondary content (they shared one outer Island card); the owner then preferred the separate cards below the Island and the in-card look was removed. Compact style keeps every notice compact.
-- New notices evict the oldest at capacity. Each item can expire or be swiped away independently; removing the newest promotes its newest survivor. The expiration timer restarts when an item is demoted to compact or promoted. Tapping opens that notice and leaves it until timeout or swipe, unless Dismiss When Tapped (`NotificationTapDismisses`, default off) is on: then the notice is removed 0.25 s after the tap.
+- New notices evict the oldest at capacity. Each item can expire or be swiped away independently; removing the newest promotes its newest survivor. The expiration timer restarts when an item is promoted, and when it is demoted from the alert form to the compact form in Expanded and Wide; in Compact style a demoted item keeps its original timer (the guard `style != 0` in `OITINoticePresenter.xm`; seen on the iPhone 8 Plus on 30 Nov 2026: the older notice left 0.565 s after the second arrived, and in a 2 s retest 3.5 s after it). Tapping opens that notice and leaves it until timeout or swipe, unless Dismiss When Tapped (`NotificationTapDismisses`, default off) is on: then the notice is removed 0.25 s after the tap.
 - Settings expose `islandNotificationStackEnabled` (default on, to preserve the previous behavior) independently from `islandNotificationsEnabled` (default off). The Settings warning describes the stack as usable but not polished. Turning stacking off retains the newest visible item and clears older ones; new notices replace the previous item.
+- **Observed on 30 Nov 2026 (iPhone 8 Plus, no code change; the numbers are in `OVERVIEW.md`, "Current state").** (1) The duration is clamped to 1 to 15 s in the code while the slider and the docs say 2 to 10 s (1, 15 and 20 s gave 1.0, 15.0 and 15.0 s). (2) A `STACKCARDS cards placement` line is written only when the Island rectangle or the settings behind it change, so its absence means "unchanged", not "missing". (3) After Apple Mode is switched on and off the Island rectangle is 27 pt left of centre until a respring (a lock and unlock does not clear it); the cards follow the live rectangle, so they stay under the Island. (4) After a clean respring the Compact Island rectangle is centred at x 191.9 on the 414 pt screen, 15 pt left of the screen centre; the owner saw the Compact card centred under the Island. (5) `DUMP TREE` lines (level 1) carry label text and can contain the text of a notice; Copy Report never includes DUMP lines and removes the title and message of `banner request` lines.
 
 ## Source layout and the module split (v0.3.0)
 
@@ -223,10 +225,12 @@ See `DIAGNOSTICS.md` for the OITS tags, trigger file and commands.
 - Revert to the last known-good state when a change produces a crash loop, then investigate before re-attempting.
 - Capture evidence before changing code: a log or dump from the exact moment of the symptom beats a plausible theory.
 - Mark untested work clearly and keep it on a branch until it has run on-device.
+- Test notices from the PC: ntfy.sh with the ntfy app delivers real notifications but is unreliable for tests that need several in a row (30 Nov 2026: a burst of four delivered two, in reverse order; after about 25 pushes in 90 minutes none became notifications although ntfy's server had them; four pushes 10 s apart all arrived). The cause was not established. Pace pushes at 10 s or more, use the developer trigger for layout checks and real apps for the delivery path. In fish, `_` is a read-only variable (`read -P ... _` fails), and one pasted block that changes a setting and then starts a phone action races the ssh call, so a log slice can start too late: keep them on separate lines or use a fixed timer.
 
 ## Tools and resources
 
 - **Live hierarchy inspection:** FLEX (reaches `_UIStatusBar`, which OITInspector cannot) and the OITS diagnostic dump.
+- **The owner's fish helpers for notification tests** (not in the repo; `~/.config/fish/functions`, written 30 Nov 2026, they use `ssh -p 2222 root@127.0.0.1`): `omark` remembers the log's line count; `oshow ID` prints the notification lines since the mark and saves them to `~/oiti-validation/ID.log`; `oset key type value` writes a setting of `com.wilburt.oiti.prefs` and posts `com.wilburt.oiti/PrefsChanged`; `otrig` and `otrigq` show a developer-trigger notice from a title, a message, a bundle ID and a subtitle; `ocase`, `ophone` and `ophonet` wrap a mark, an action and a slice; `ores` appends a row to `~/oiti-validation/results.tsv`; `osnap` prints the notification-related settings; `opush` sends an ntfy push to the topic in `$ntopic`.
 - **Runtime logs:** flat-file logs readable over SSH, plus SpringBoard crash logs in `/var/mobile/Library/Logs/CrashReporter/`.
 - **Local LLMs for future small debugging** once everything is working: Qwen2.5-Coder-14B at Q4_K_M (best fit for a 16 GB GPU) and Devstral Small 2 24B for harder agentic tasks.
 

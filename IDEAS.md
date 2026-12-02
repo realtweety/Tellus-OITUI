@@ -40,7 +40,7 @@ Rules for this file:
 
 ### Notifications
 
-- **Candidate: Notification stack validation and polish.** Before adding more notification behaviour, test the existing stack more broadly: Compact and Wide layouts, real delivery paths, timeouts over longer intervals, real Dynamic Island hardware and other iOS 16 builds, and the card size and position matrix.
+- **Candidate: Notification stack validation and polish.** Before adding more notification behaviour, test the existing stack more broadly: Compact and Wide layouts, real delivery paths, timeouts over longer intervals, real Dynamic Island hardware and other iOS 16 builds, and the card size and position matrix. **Status (30 Nov 2026):** the own-device part ran on the iPhone 8 Plus (`OVERVIEW.md`, "Current state"): real delivery from several apps, Compact, Wide, timeouts of 1 to 15 s and the card geometry. Still open: real Dynamic Island hardware, other iOS 16 builds and other screen widths (they need testers), and the cases the owner chose not to run (lock screen, Do Not Disturb, timer or music during a notice, a burst of four from one app).
 - **Low fit: Per-app notification exclusion list.** Keep selected apps (for example Phone or Timer) on Apple's stock presentation. The app picker and Settings-bundle behaviour are the hard part. The earlier decision was to defer it until someone asks; keep it low priority without real demand.
 - **Candidate: Per-app accent colors.** Consider only after the notification styling model is stable.
 - **Research: Notification history/timeline.** Browse earlier notifications. Raises storage, retention, privacy, clearing and capacity questions.
@@ -58,7 +58,7 @@ Rules for this file:
 - **Candidate: Low Power Mode behaviour.** Simplify or reduce animations when Low Power Mode is on.
 - **Research: Banner positioning at extreme Island sizes.** Test the full size and position matrix before changing any geometry.
 - **Research: Lower minimum for the Island Height slider.** A value around 0.6 was suggested, but the 22 pt artwork may stop fitting. Measure first.
-- **Candidate: Notification timeout slider review.** Confirm ranges, units, labels and actual timing.
+- **Candidate: Notification timeout slider review.** Confirm ranges, units, labels and actual timing. **Facts (30 Nov 2026):** the slider is 2 to 10 s, the code clamps to 1 to 15 s (1, 15 and 20 s gave 1.0, 15.0 and 15.0 s on the phone), and the docs said 2 to 10 s.
 - **Candidate: Sileo/Zebra package depiction improvements.** A concise changelog and an accurate supported-device note.
 
 ### Diagnostics and developer tools

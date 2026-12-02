@@ -23,6 +23,8 @@ Progress, Hello. "Independent in the code" is not "tested": the only device any 
 
 First tester report (29 Nov 2026): an iPhone X (`iPhone10,3`, iOS 16.7.16, Dopamine rootless) runs Insula 0.4.2 with the inherited row `iPhone X, islandY 20.5, banner 375x812`; he reports that the status bar does not move for the Island and that notifications are not aligned under it. Nothing is measured for that phone yet; see `PLANS.md` (tester issues) and `LEARNINGS.md`.
 
+Notification card geometry on the iPhone 8 Plus (`iPhone10,2`, iOS 16.7.16, Dopamine; read from the log lines `STACKCARDS cards placement`, build `OITI-exp-2026-11-30-a`, 30 Nov 2026; screen 414x736; the owner's custom settings: Use Custom Position on at 0/0, relative scale 0.8466 x 0.9042, sensor scale 0.5547 x 0.7, Use Custom Notification Position on at x 0, y 36; the cards read the live Island rectangle). Expanded: Island {42.79, 11.78, 328.41x85.61}, first card {52, 105, 308.41x36}, second card y 146. Compact: Island {141.12, 11.09, 101.57x28.08}, card {71, 47, 240x36}. Wide: Island {140.47, 11.09, 137.60x28.08}, card {89, 47, 240x36}. These are readings of one phone at one set of settings, taken after a respring (after an Apple Mode on and off the Island is 27 pt further left until the next respring). They are not a table row: `islandY` and `bannerY` for this phone are still unmeasured (section 5).
+
 `verified = YES` is inherited. The table was generated from six if/else chains in the old `Tweak.xm`, and `verified = NO` marks
 the offsets that the original comments flagged as guesses. So `YES` means "not flagged as a guess upstream" (seven of 17 rows).
 The project docs record no measurement (no log, no screenshot) for any of the 17 rows, so none of them is "measured by us".
@@ -44,6 +46,12 @@ Checked against EveryMac's identifier lists, DeviceAtlas, and the WebRTC iOS sou
 SE models and the iPhone 8 / 8 Plus have a home button, so there is no sensor cut-out for the Island to align with; where the
 Island should sit is a design choice, not a measured fact. No dimensions or offsets for these devices are stated here because none
 has been measured. Offsets for any new row must come from a measurement on that identifier, not from another model's row.
+
+### Phones with a hardware Dynamic Island (checked 30 Nov 2026)
+
+Identifiers (EveryMac, The Apple Wiki, AppleInsider, web, 30 Nov 2026): the iPhone 14 Pro is `iPhone15,2` (6.1 inch) and the iPhone 14 Pro Max is `iPhone15,3` (6.7 inch); they are the phones with a hardware Island that shipped with iOS 16. Neither has a row in `kOITIDeviceProfiles`, and nothing of Insula has run on either.
+
+What the code does (read, not run): `OITIMachineHasNativeIsland` in `Shared/OITIMobileGestalt.m` returns YES only for `iPhone15,2`, so `iPhone15,3` counts as a phone without an Island. `OITIMobileGestaltSetIslandEnabled(YES)` saves the current `ArtworkDeviceSubType` and writes 2556 without asking whether the phone has an Island; switching it off writes the saved value back. On `iPhone15,2` (whose own value is 2556, according to the comments in `OITIRestoreGestalt/main.m`) that writes the same value. On `iPhone15,3` it would replace the phone's own value; the native value is believed to be 2796 and was not checked. The native-Island check is used only to judge a recorded original of 2556 (`REPAIR backup recorded original=...`) and by the status bar provider. The Settings page does not hide the switch on these models (no check found). Until this is run, a tester with one of these phones is told not to change Enable Dynamic Island.
 
 ## 4. Measurement protocol (reusable for any identifier)
 
