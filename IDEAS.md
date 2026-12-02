@@ -33,10 +33,7 @@ Rules for this file:
 - **Candidate: More download sources.** Add a browser or app only where a stable download source can be measured and tested on the device.
 - **Candidate: Browser pause/resume.** Expose pause or resume only for browsers that genuinely support it. Arc was measured as not supporting pause; never show a fake or ineffective control.
 - **Research: Richer App Store Installing/Updating state.** Distinguish installation and update activity more clearly than a percentage alone. An Installing state already exists, so first identify exactly what information is still missing.
-- **Dependency / Research: A real Island content queue.** Stop music, timers, downloads and other activities from constantly replacing one another. This needs a content-management mechanism and clear priority and interruption rules first.
-- **Dependency / Research: Context awareness.** Adapt Island content to the foreground app or activity (for example media controls in a music app). Needs the same content-management foundation and careful privacy and resource decisions.
 - **Research: Universal progress representation.** Let an activity provide progress information that Insula renders consistently. Download Progress is the natural first use. A public third-party API is a much later, separate decision.
-- **Dependency / Research: Internal content-provider mechanism.** A stable internal way for OITUI components to register content or progress with Insula. This is the prerequisite for a real queue, context-aware content and broader progress support. Start internal; a public SDK is not implied.
 
 ### Notifications
 
@@ -63,7 +60,6 @@ Rules for this file:
 
 ### Diagnostics and developer tools
 
-- **Candidate: PC-side tester-report parser.** Turn pasted tester reports into a compatibility table (device model, iOS version, package versions, settings, reported results). Keep privacy-sensitive content out of the report and the table.
 - **Candidate: Developer/debug overlay.** Optionally show measured FPS, render time, active Island state and similar values. Developer-focused; show only what can genuinely be measured.
 - **Candidate: Copy Report layout line when the report is built in SpringBoard.** The report reads the jailbreak layout from the Settings bundle path and shows `not recognized` plus the SpringBoard path when the Settings class is not loaded. A small fix takes the path of the Insula library instead; it is in the code and the owner saw it work on the iPhone 8 Plus; it waits for a release. Cosmetic; one line of the report.
 - **Low fit: More diagnostic controls.** Revisit only if the existing Insula diagnostics in Settings and Tellus's Insula Status page leave a concrete support problem unsolved. Do not build duplicate diagnostics surfaces.

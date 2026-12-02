@@ -64,22 +64,33 @@ The owner asked for testers in a Discord server; every reported issue is worked 
 
 Outcome: Insula's Island content (notices and notifications, Download Progress, the hello animation, later more) runs on one internal mechanism, so that activities stop replacing each other. Nothing here is a public SDK.
 
+**What the owner requires (stated 2 Dec 2026).** Two things must exist before the owner releases 0.5.0 (the owner asked for the version to be named here); he also wants other additions, which do not gate the release:
+
+1. **Queue rules for everything that can happen in the Island.** This does not replace Apple's system. Apple's own elements (charging, timer, hotspot, the AirPods connection and the rest) keep their own handling, and Insula's own events (notifications, downloads, the hello animation and new ones) are slotted in beside them by rules. Rules decided so far:
+   - An Insula Island notification arrives while the charging indicator is showing: the charging indicator is cancelled and does not come back when the notification ends. This applies only while the user uses Island notifications; stock notifications (Apple Mode) do not do this.
+   - Apple's AirPods connection indicator and Insula's own prompt for the same connection (see rule 2) fire at the same time: Apple's is dropped and Insula's has the Island.
+   - Rules for other pairs (timer, hotspot, low battery, downloads, and so on) are not decided; they are decided one pair at a time with the owner.
+2. **Context awareness**, as simple rules of the form "If X, then Y". Larger forms ("If X and Y, then Z", "If X, then Y and Z") are discussed when they are needed. The first rule: when AirPods connect, the Island asks whether to open the music app the user chose; a setting lists the apps installed on the phone so the user can choose it. The owner states that an event for the AirPods connection already exists and shows in the Island.
+
+**Not known yet** (the research build below is meant to answer these; nothing in this list has been tested): how the AirPods connection arrives and how Apple's indicator can be dropped; how the charging element appears and how it can be cancelled or held back (`SBChargingSystemApertureElementProvider` is a lead read in `OVERVIEW.md`, not a tested method); whether the iPhone 8 Plus and a hardware-Island phone behave the same; how Settings can list the installed apps; how a tap on the Island can open a chosen app; what the prompt does when no music app is chosen.
+
 Preparation, before any code of the mechanism:
 
 - **A wider test base.** Testers, with a stated wish for owners of a hardware Dynamic Island, because the owner's phone has none. The baseline for them is the latest release.
 - **Validation of the existing notification stack** (Compact and Wide layouts, real delivery paths, timeouts over longer intervals), so there is a baseline to compare against after the move.
-- **A log-only research build** of the Island's content: what exists at a time, who registers it, in what order, and how Apple's own elements (timer, music, charging) coexist with Insula's.
+- **A log-only research build** of the Island's content: what exists at a time, who registers it, in what order, and how Apple's own elements (timer, music, charging) coexist with Insula's, including how the charging and AirPods elements appear, go away and could be dropped (the rules above).
 - **A written design, agreed with the owner before any code:** the provider interface, the queue rules (priority, interruption, timeouts), failure handling (safe mode and the respring-loop guard), Apple Mode behaviour, and performance budgets from on-device measurements.
 
 Phases, each shippable on its own:
 
 1. The internal provider mechanism, with Download Progress moved onto it and no change in look or behaviour.
 2. Notifications and the hello animation moved over, again unchanged.
-3. The queue (priority and interruption rules): the first user-visible change.
+3. The queue: Insula's events slotted in beside Apple's by the rules above, plus priority and interruption rules for Insula's own content. The first user-visible change.
+4. Context awareness rules on top of the queue, the AirPods rule first (the order is Claude's proposal from the dependency: the AirPods rule needs the queue to drop Apple's indicator; the owner decides).
 
 Acceptance for every phase: a device check, the safe-mode path re-tested, no regression in the existing features, and a way back. One feature moves at a time.
 
-Rules: if this work is delayed by smaller things, the small things stop and the big work is made shippable and released. At most two small items are chosen up front: the PC-side tester-report parser (no product change) and several simultaneous downloads (it rides on the queue). Everything else waits in `IDEAS.md`.
+Rules: if this work is delayed by smaller things, the small things stop and the big work is made shippable and released. At most two small items were chosen up front: the PC-side tester-report parser (no product change; done, see `OVERVIEW.md`) and several simultaneous downloads (it rides on the queue). Everything else waits in `IDEAS.md`.
 
 New work enters this file only after the owner explicitly accepts it from `IDEAS.md`. The optional update check at Tellus launch and the release tool (`status`, `verify`, `candidate`, `release`, all used for real) are done and shipped (see `OVERVIEW.md`).
 
