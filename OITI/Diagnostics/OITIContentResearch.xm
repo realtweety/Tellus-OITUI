@@ -1,7 +1,9 @@
 // OITIContentResearch.xm -- Rounds 1 and 1b of the Island content research (PLANS.md, item 2: "A log-only research build").
 //
-// LOG ONLY, with one exception: the AUTO arm file below shows a test notice through the same developer path as
-// `touch /tmp/OITIPoC.trigger`. Nothing else here changes what is on screen, what Apple's code does or what OITI does. It is installed only at
+// LOG ONLY, with two exceptions that happen only when the AUTO arm file below asks for them: it shows a test notice through the
+// same developer path as `touch /tmp/OITIPoC.trigger`, and (round 2) it can then drop the Apple alert the rule matched, by one of
+// two methods, to test the queue rules in PLANS.md item 2. Nothing else here changes what is on screen, what Apple's code does or
+// what OITI does. It is installed only at
 // DiagnosticsLevel 2 (OITIInstallContentResearchHooks is called from the %ctor under `sLog.level >= 2`), so levels 0 and 1 pay
 // nothing for it. The question it answers: what is in the Island at a time, who registers it, in what order, and how each
 // element leaves (Apple's own: charging, timer, AirPods, hotspot and so on; OITI's own: notices, downloads, the Hello).
@@ -24,12 +26,17 @@
 //             and the presentable manager, with the elements named. Round 1 showed that SAUIElementAssertion's invalidate method
 //             is not how elements end.
 //   ALERTDURATION  (round 1b) the value -[SAUISystemApertureManager alertingDurationForHost:] returns (the 3.0 s of Round 1's log).
-//   AUTO      (round 1b) the arm file /tmp/OITIContentAuto.arm: one line `<rule> <delay in ms>`, rule = charging, airpods, timer,
-//             nowplaying, hotspot, activity or any. When the next Apple element that matches registers, the developer test notice is
+//   AUTO      (round 1b) the arm file /tmp/OITIContentAuto.arm: one line `<rule> <delay in ms> [filter|invalidate]`, rule = charging,
+//             airpods, timer, nowplaying, hotspot, activity or any. When the next Apple element that matches registers, the developer test notice is
 //             shown after the delay (once per write of the file), so the overlap can be tested without timing anything by hand.
+//   DROP      (round 2, only with the third word) when that test notice registers, the Apple element the rule matched is dropped:
+//             `filter` removes it from the promotion order SBSystemApertureElementAuthority returns, for as long as its registration
+//             lives (the ORDER line then says filtered=[...]); `invalidate` calls -invalidateWithReason:layoutModeChangeReason: on its
+//             registration, the call OITI's own elements end with. Only that one element, only for the auto notice, only at level 2.
 //   methods   once per class, a few seconds after launch: the methods of the aperture classes whose names suggest registration,
 //             removal, promotion or behaviour, with their type encodings, so the next round knows what exists.
 
+#import <objc/message.h>
 #import <sys/stat.h>
 #import "Shared/OITIShared.h"
 #import "Diagnostics/OITIDiagnostics.h"
@@ -38,6 +45,15 @@
 // SAUIElementAssertion (weak, by pointer) -> @{ name, class, time, ours }. The assertion is what registerElement: returns.
 static NSMapTable *sContentLive;
 static NSString *sContentLastOrder;
+
+// Round 2: dropping an Apple alert (an experiment, only when the arm file has a third word).
+static NSString *sContentPendingMode;      // @"filter" or @"invalidate"; set when the rule matches, used when the auto notice registers
+static id sContentPendingAssertion;        // strong until the drop is done or discarded
+static __weak id sContentPendingElement;
+static NSString *sContentPendingName;
+static CFAbsoluteTime sContentPendingTime;
+static BOOL sContentAutoNoticeFired;       // the auto notice has been asked for; its registration triggers the drop
+static NSHashTable *sContentDropped;       // elements removed from the promotion order (weak, by pointer)
 
 // ---- Small readers ----------------------------------------------------------------------------
 
@@ -122,7 +138,7 @@ static BOOL OITIContentAutoMatches(NSString *rule, NSString *name, NSString *cli
 // Called for every registration that is not ours. Armed by writing the arm file; a file that was already there at launch does
 // nothing, and one write fires once (the file's modification time is remembered, so a file owned by root, which SpringBoard
 // cannot delete, does not fire again).
-static void OITIContentMaybeAutoFire(NSString *name, NSString *client) {
+static void OITIContentMaybeAutoFire(NSString *name, NSString *client, id element, id assertion) {
     int64_t mtime = OITIContentFileMtimeNs(kOITIContentArmPath);
     if (mtime == 0 || mtime == sContentArmConsumedMtimeNs) return;
     NSString *text = [NSString stringWithContentsOfFile:kOITIContentArmPath encoding:NSUTF8StringEncoding error:nil];
@@ -141,10 +157,69 @@ static void OITIContentMaybeAutoFire(NSString *name, NSString *client) {
     if (!OITIContentAutoMatches(rule, name, client)) return;   // stays armed for the next registration
     sContentArmConsumedMtimeNs = mtime;
     long delayMs = parts.count > 1 ? MAX(0L, MIN(10000L, parts[1].integerValue)) : 1000L;
-    OITLOGGER_LOG(sLog, 2, @"CONTENT", @"AUTO rule '%@' matched %@ (client %@): test notice in %ld ms", rule, name, client ?: @"?", delayMs);
+    NSString *mode = parts.count > 2 ? parts[2].lowercaseString : nil;
+    if (mode.length && ![mode isEqualToString:@"filter"] && ![mode isEqualToString:@"invalidate"]) {
+        OITLOGGER_LOG(sLog, 2, @"CONTENT", @"AUTO mode \"%@\" not understood (use filter or invalidate); no drop", mode);
+        mode = nil;
+    }
+    if (mode.length && element && assertion) {
+        sContentPendingMode = mode;
+        sContentPendingAssertion = assertion;
+        sContentPendingElement = element;
+        sContentPendingName = name;
+        sContentPendingTime = CFAbsoluteTimeGetCurrent();
+    } else {
+        sContentPendingMode = nil;
+        sContentPendingAssertion = nil;
+        sContentPendingElement = nil;
+        sContentPendingName = nil;
+        mode = nil;
+    }
+    sContentAutoNoticeFired = NO;
+    OITLOGGER_LOG(sLog, 2, @"CONTENT", @"AUTO rule '%@' matched %@ (client %@): test notice in %ld ms%@", rule, name, client ?: @"?", delayMs,
+                  mode ? [NSString stringWithFormat:@", then drop it by %@", mode] : @"");
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)delayMs * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
         OITLOGGER_LOG(sLog, 2, @"CONTENT", @"AUTO firing the test notice now (rule '%@', %@) live=%@", rule, name, OITIContentLiveList());
+        sContentAutoNoticeFired = YES;
         OITIRunPoCElement(@"content-auto");
+    });
+}
+
+// Called when the auto notice registers (OITI's own element): drops the Apple element the rule matched, by the method in the arm file.
+static void OITIContentPerformPendingDrop(void) {
+    NSString *mode = sContentPendingMode;
+    id assertion = sContentPendingAssertion;
+    id element = sContentPendingElement;
+    NSString *name = sContentPendingName;
+    CFAbsoluteTime age = CFAbsoluteTimeGetCurrent() - sContentPendingTime;
+    sContentPendingMode = nil;
+    sContentPendingAssertion = nil;
+    sContentPendingElement = nil;
+    sContentPendingName = nil;
+    if (!mode.length) return;
+    if (!element || !assertion || age > 25.0) {
+        OITLOGGER_LOG(sLog, 2, @"CONTENT", @"DROP %@ skipped for %@: target %@ (age %.1fs)", mode, name, element ? @"too old" : @"already gone", age);
+        return;
+    }
+    if ([mode isEqualToString:@"filter"]) {
+        @synchronized (sContentDropped) { [sContentDropped addObject:element]; }
+        OITLOGGER_LOG(sLog, 2, @"CONTENT", @"DROP filter: %@ is removed from the promotion order from now on, until its registration ends; live=%@",
+                      name, OITIContentLiveList());
+        return;
+    }
+    OITLOGGER_LOG(sLog, 2, @"CONTENT", @"DROP invalidate: ending the registration of %@ on the next turn of the main queue; live=%@", name, OITIContentLiveList());
+    dispatch_async(dispatch_get_main_queue(), ^{
+        SEL selector = NSSelectorFromString(@"invalidateWithReason:layoutModeChangeReason:");
+        if (![assertion respondsToSelector:selector]) {
+            OITLOGGER_LOG(sLog, 2, @"CONTENT", @"DROP invalidate: %@ has no invalidateWithReason:layoutModeChangeReason:", name);
+            return;
+        }
+        @try {
+            ((void (*)(id, SEL, id, long long))objc_msgSend)(assertion, selector, @"OITI", 0LL);
+            OITLOGGER_LOG(sLog, 2, @"CONTENT", @"DROP invalidate: the call for %@ returned; live=%@", name, OITIContentLiveList());
+        } @catch (NSException *exception) {
+            OITLOGGER_LOG(sLog, 2, @"CONTENT", @"DROP invalidate: the call for %@ raised %@", name, exception.name);
+        }
     });
 }
 
@@ -172,7 +247,12 @@ static void OITIContentNoteRegistered(id element, id assertion) {
             OITIContentFlag(element, @"hasActivityBehavior"),
             [element respondsToSelector:durationSelector] ? @"yes" : @"no", ours,
             assertion ? NSStringFromClass([assertion class]) : @"nil", OITIContentLiveList());
-        if (!ours) OITIContentMaybeAutoFire(name, [client isKindOfClass:[NSString class]] ? client : nil);
+        if (!ours) {
+            OITIContentMaybeAutoFire(name, [client isKindOfClass:[NSString class]] ? client : nil, element, assertion);
+        } else if (sContentAutoNoticeFired) {
+            sContentAutoNoticeFired = NO;
+            OITIContentPerformPendingDrop();
+        }
     } @catch (NSException *exception) {
         // Research must never break a registration.
     }
@@ -382,7 +462,24 @@ static void OITIContentInstallOrderHook(void) {
     IMP replacement = imp_implementationWithBlock(^id(id receiver, id elements, id previous) {
         id result = ((id (*)(id, SEL, id, id))original)(receiver, selector, elements, previous);
         @try {
-            NSString *list = OITIContentOrderList(result);
+            // Round 2: an element that was dropped by the `filter` method is taken out of the order the authority returns.
+            NSMutableArray<NSString *> *filteredNames = nil;
+            if (sContentDropped.count && [result isKindOfClass:[NSArray class]]) {
+                NSMutableArray *kept = [NSMutableArray array];
+                for (id element in (NSArray *)result) {
+                    BOOL dropped;
+                    @synchronized (sContentDropped) { dropped = [sContentDropped containsObject:element]; }
+                    if (dropped) {
+                        if (!filteredNames) filteredNames = [NSMutableArray array];
+                        [filteredNames addObject:OITIContentElementName(element)];
+                    } else {
+                        [kept addObject:element];
+                    }
+                }
+                if (filteredNames) result = [kept copy];
+            }
+            NSString *list = [OITIContentOrderList(result) stringByAppendingString:
+                              filteredNames ? [NSString stringWithFormat:@" filtered=[%@]", [filteredNames componentsJoinedByString:@", "]] : @""];
             if (![list isEqualToString:sContentLastOrder]) {
                 sContentLastOrder = list;
                 OITLOGGER_LOG(sLog, 2, @"CONTENT", @"ORDER %@ (candidates %@)", list, OITIContentOrderList(elements));
@@ -403,7 +500,7 @@ static void OITIContentInstallNotificationProbe(void) {
     NSSet<NSString *> *exact = [NSSet setWithArray:@[@"BluetoothDeviceConnectSuccessNotification", @"BluetoothDeviceDisconnectSuccessNotification",
                                                      @"BluetoothAccessoryInEarStatusNotification", @"SBBluetoothConnectionChangedNotification",
                                                      @"UIDeviceBatteryStateDidChangeNotification", @"AVAudioSessionRouteChangeNotification"]];
-    NSArray<NSString *> *needles = @[@"Hotspot", @"ethering", @"LowPower", @"BatterySaver", @"LowBattery", @"PowerAlert"];
+    NSArray<NSString *> *needles = @[@"Hotspot", @"ethering", @"LowPower", @"LowBattery", @"PowerAlert"];
     [[NSNotificationCenter defaultCenter] addObserverForName:nil object:nil queue:nil usingBlock:^(NSNotification *note) {
         NSString *name = note.name;
         if (!name.length) return;
@@ -469,7 +566,8 @@ void OITIInstallContentResearchHooks(void) {
     if (sContentLive) return;
     sContentLive = [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsWeakMemory | NSPointerFunctionsOpaquePersonality
                                          valueOptions:NSPointerFunctionsStrongMemory];
-    [sLog logTag:@"CONTENT" format:@"Round 1b research hooks (DiagnosticsLevel 2) starting"];
+    sContentDropped = [NSHashTable hashTableWithOptions:NSPointerFunctionsWeakMemory | NSPointerFunctionsOpaquePersonality];
+    [sLog logTag:@"CONTENT" format:@"Round 2 research hooks (DiagnosticsLevel 2) starting"];
     OITIContentInstallRegisterHook();
     OITIContentInstallInvalidateHooks();
     OITIContentInstallTraceHooks();
@@ -477,6 +575,6 @@ void OITIInstallContentResearchHooks(void) {
     OITIContentInstallOrderHook();
     OITIContentInstallNotificationProbe();
     sContentArmConsumedMtimeNs = OITIContentFileMtimeNs(kOITIContentArmPath);   // a file already there does not fire
-    [sLog logTag:@"CONTENT" format:@"AUTO ready: write `<rule> <delay ms>` to %@ (rules: charging, airpods, timer, nowplaying, hotspot, activity, any)", kOITIContentArmPath];
+    [sLog logTag:@"CONTENT" format:@"AUTO ready: write `<rule> <delay ms> [filter|invalidate]` to %@ (rules: charging, airpods, timer, nowplaying, hotspot, activity, any)", kOITIContentArmPath];
     OITIContentScheduleMethodLists();
 }
