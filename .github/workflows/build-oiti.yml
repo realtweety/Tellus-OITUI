@@ -43,6 +43,11 @@ jobs:
 
       - name: Install build dependencies
         run: |
+          # The macos-15-intel runner image links openssl@1.1 at /usr/local/bin/openssl. ldid pulls
+          # openssl@3, whose bin/openssl link then conflicts with it and fails `brew install` (GitHub
+          # updated this image after the 2026-12-03 build). Unlink the stale one first so openssl@3
+          # links cleanly; a no-op where openssl@1.1 is not installed.
+          brew unlink openssl@1.1 2>/dev/null || true
           brew install ldid fakeroot xz make
           echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
 
