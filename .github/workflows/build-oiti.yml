@@ -15,7 +15,10 @@ concurrency:
 jobs:
   build:
     name: Build OITCore + OITI + Tellus
-    runs-on: macos-15-intel
+    # macOS 26 arm64: Homebrew is Tier 1 here, so deps install from bottles (fast, no source builds),
+    # and brew lives in /opt/homebrew -- the macos-15-intel image's orphaned /usr/local/bin/openssl
+    # symlink, which broke `brew install` after a 2026-12 image update, is a non-issue on arm64.
+    runs-on: macos-26
     timeout-minutes: 30
     env:
       THEOS_COMMIT: 6e7b8c40e0f5f9f5b2377800dc1e42cd2560d24a
@@ -43,11 +46,6 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          # The macos-15-intel runner image links openssl@1.1 at /usr/local/bin/openssl. ldid pulls
-          # openssl@3, whose bin/openssl link then conflicts with it and fails `brew install` (GitHub
-          # updated this image after the 2026-12-03 build). Unlink the stale one first so openssl@3
-          # links cleanly; a no-op where openssl@1.1 is not installed.
-          brew unlink openssl@1.1 2>/dev/null || true
           brew install ldid fakeroot xz make
           echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
 
