@@ -8,6 +8,7 @@
 #import "Shared/OITIShared.h"
 #import "DownloadProgress/OITIDownloadProgress.h"
 #import "IslandNotifications/OITIIslandNotifications.h"
+#import "IslandContent/OITIContentQueue.h"
 
 // The download settings (DownloadProgressEnabled and the keys below), written by the preferences reload (Shared/OITIPreferences.xm).
 BOOL sDownloadProgressEnabled;          // DownloadProgressEnabled (default NO)
@@ -368,7 +369,7 @@ static void OITIDownloadSetDetailedCheck(UILabel *trailing, BOOL show) {
 static void OITIDownloadUpdateViews(NSDictionary *snapshot, NSInteger ending) {
     BOOL complete = ending == 1;
     BOOL cancelled = ending == 2;
-    NSDictionary *item = sDownloadItem;
+    OITIContentItem *item = [[OITIContentQueue sharedQueue] downloadItem];
     OITIMinimalDownloadView *minimal = sDownloadPill.content;
     if ((!item && !minimal) || !snapshot) return;
     double downloaded = [snapshot[@"downloaded"] doubleValue];
@@ -410,10 +411,10 @@ static void OITIDownloadUpdateViews(NSDictionary *snapshot, NSInteger ending) {
         [sDownloadPill refreshOrientation];
         return;
     }
-    UILabel *trailing = (UILabel *)item[@"trailingView"];
-    OITIProgressBarView *bar = item[@"downloadBar"];
-    UILabel *detail = item[@"downloadDetail"];
-    UILabel *headline = (UILabel *)item[@"primaryView"];
+    UILabel *trailing = (UILabel *)item.trailingView;
+    OITIProgressBarView *bar = (OITIProgressBarView *)item.downloadBar;
+    UILabel *detail = (UILabel *)item.downloadDetail;
+    UILabel *headline = (UILabel *)item.primaryView;
     if ([headline isKindOfClass:[UILabel class]] && ![headline.text isEqualToString:header]) headline.text = header;
     NSString *detailText;
     if (cancelled) {
@@ -456,7 +457,7 @@ static NSString *OITIDownloadMessageText(NSDictionary *snapshot) {
 // Presents, updates and ends the element for the current state. Called after every update and from the timer.
 void OITIDownloadsRefresh(void) {
     if (!sDownloadProgressEnabled) {
-        if (sDownloadItem) OITIRemoveNoticeItem(sDownloadItem, @"feature-disabled");
+        [[OITIContentQueue sharedQueue] dequeueDownloadWithReason:@"feature-disabled"];
         OITIDownloadPillDismiss(@"feature-disabled");
         return;
     }
@@ -481,7 +482,7 @@ void OITIDownloadsRefresh(void) {
                      : (byPercent ? [NSString stringWithFormat:@"%.0f%% downloaded", percentNow]
                                   : [NSString stringWithFormat:@"%.0f s on screen", (double)(now - sDownloadShownAt)])];
             sDownloadCollapsed = YES;
-            if (sDownloadItem) OITIRemoveNoticeItem(sDownloadItem, @"download-limit");
+            [[OITIContentQueue sharedQueue] dequeueDownloadWithReason:@"download-limit"];
             OITIDownloadPillDismiss(@"download-limit");
             return;
         }
@@ -489,7 +490,7 @@ void OITIDownloadsRefresh(void) {
 
     if (sDownloadStyle == 0) {
         // Minimal: OITI's own pill. Nothing of the Apple element is used.
-        if (sDownloadItem) OITIRemoveNoticeItem(sDownloadItem, @"restyle");
+        [[OITIContentQueue sharedQueue] dequeueDownloadWithReason:@"restyle"];
         if (!sDownloadPill && !sDownloadCollapsed && now >= sDownloadNextPresentAttempt) OITIDownloadPillPresent(snapshot);
         OITIDownloadUpdateViews(snapshot, NO);
         return;
@@ -517,14 +518,14 @@ void OITIDownloadsRefresh(void) {
                     // such as a call, the bar should not keep pushing back in.
                     sDownloadNextPresentAttempt = now + MIN(30.0, 1.5 * pow(3.0, (double)(sDownloadDropCount - 1)));
                 }
-                OITIRemoveNoticeItem(sDownloadItem, @"system-dismissed");
+                [[OITIContentQueue sharedQueue] dequeueDownloadWithReason:@"system-dismissed"];
                 return;
             }
         }
     } else if (!sDownloadCollapsed && now >= sDownloadNextPresentAttempt) {
         NSString *message = OITIDownloadMessageText(snapshot);
         NSDictionary *info = @{ @"bundleID": snapshot[@"bundleID"], @"appName": snapshot[@"appName"], @"title": snapshot[@"title"], @"message": message };
-        if (OITIPresentNoticeElement(info, @"download-progress")) {
+        if ([[OITIContentQueue sharedQueue] enqueueDownloadWithInfo:info]) {
             [sLog logTag:@"DOWNLOAD" format:@"progress element up for %@", OITIDownloadLogTitle(snapshot[@"bundleID"], snapshot[@"title"])];
         } else {
             sDownloadNextPresentAttempt = now + 10.0;   // not ready, recovering or failed: try again later, not every tick
@@ -686,13 +687,13 @@ static void OITIDownloadEnd(NSString *identifier, NSInteger outcome) {
             NSUInteger cancelGeneration = ++sDownloadCompleteGeneration;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 if (cancelGeneration == sDownloadCompleteGeneration && !sDownloads.count) {
-                    if (sDownloadItem) OITIRemoveNoticeItem(sDownloadItem, @"download-cancelled");
+                    [[OITIContentQueue sharedQueue] dequeueDownloadWithReason:@"download-cancelled"];
                     OITIDownloadPillDismiss(@"download-cancelled");
                 }
             });
             return;
         }
-        if (sDownloadItem) OITIRemoveNoticeItem(sDownloadItem, @"download-cancelled");
+        [[OITIContentQueue sharedQueue] dequeueDownloadWithReason:@"download-cancelled"];
         OITIDownloadPillDismiss(@"download-cancelled");
         return;
     }
@@ -700,7 +701,7 @@ static void OITIDownloadEnd(NSString *identifier, NSInteger outcome) {
     NSUInteger generation = ++sDownloadCompleteGeneration;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (generation == sDownloadCompleteGeneration && !sDownloads.count) {
-            if (sDownloadItem) OITIRemoveNoticeItem(sDownloadItem, @"download-complete");
+            [[OITIContentQueue sharedQueue] dequeueDownloadWithReason:@"download-complete"];
             OITIDownloadPillDismiss(@"download-complete");
         }
     });
