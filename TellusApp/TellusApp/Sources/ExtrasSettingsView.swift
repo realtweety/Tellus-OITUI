@@ -17,6 +17,14 @@ struct ExtrasSettingsView: View {
             }
 
             Section {
+                Toggle("Use the Queuing System", isOn: queuingBinding)
+            } header: {
+                Text("Insula Queuing System")
+            } footer: {
+                Text("An opinionated queuing system for Apple's Dynamic Island events and Insula's Dynamic Island events. Turning this on or off needs a respring.")
+            }
+
+            Section {
                 Label(
                     preferences.synchronizationSucceeded ? "Preferences available" : "Could not synchronize preferences",
                     systemImage: preferences.synchronizationSucceeded ? "checkmark.circle" : "exclamationmark.circle"
@@ -37,6 +45,13 @@ struct ExtrasSettingsView: View {
         Binding(
             get: { preferences.bool(forKey: "ExtrasDoubleTapOpensTellus", default: false) },
             set: { _ = preferences.write(["ExtrasDoubleTapOpensTellus": NSNumber(value: $0)]) }
+        )
+    }
+
+    private var queuingBinding: Binding<Bool> {
+        Binding(
+            get: { preferences.bool(forKey: "islandQueuingEnabled", default: false) },
+            set: { _ = preferences.write(["islandQueuingEnabled": NSNumber(value: $0)]) }
         )
     }
 }
