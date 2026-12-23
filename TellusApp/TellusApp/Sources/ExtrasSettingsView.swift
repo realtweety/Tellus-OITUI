@@ -18,6 +18,11 @@ struct ExtrasSettingsView: View {
 
             Section {
                 Toggle("Use the Queuing System", isOn: queuingBinding)
+                NavigationLink {
+                    MusicAppPickerView()
+                } label: {
+                    Label("Music App", systemImage: "music.note")
+                }
             } header: {
                 Text("Insula Queuing System")
             } footer: {
