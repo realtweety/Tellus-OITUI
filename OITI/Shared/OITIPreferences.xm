@@ -116,6 +116,7 @@ void preferencesChanged(void) {
     lineDisabled = [sOITIPreferences boolForKey:@"lineDisabled" default:NO];
     islandNotificationsEnabled = [sOITIPreferences boolForKey:@"islandNotificationsEnabled" default:NO];
     islandNotificationsHideBanner = [sOITIPreferences boolForKey:@"islandNotificationsHideBanner" default:NO];
+    islandQueuingEnabled = [sOITIPreferences boolForKey:@"islandQueuingEnabled" default:NO];
     sIslandNotificationStackEnabled = [sOITIPreferences boolForKey:@"islandNotificationStackEnabled" default:YES];
     sNotificationHapticEnabled = [sOITIPreferences boolForKey:@"NotificationHaptic" default:NO];
     sIslandNotificationTapDismisses = [sOITIPreferences boolForKey:@"NotificationTapDismisses" default:NO];
@@ -164,6 +165,7 @@ void preferencesChanged(void) {
         sExtrasDoubleTapOpensTellus = NO;       // an Insula extra, so it is off too
         sIslandNotificationTapDismisses = NO;   // it only acts on Island notices, which Apple Mode removes; off for consistency
         islandStartupHelloEnabled = NO;
+        islandQueuingEnabled = NO;   // the drop rules are a customization of Apple's Island elements, so Apple Mode turns them off
         sDownloadProgressEnabled = NO;
         sDownloadAppStoreEnabled = NO;
         sDownloadBrowserEnabled = NO;

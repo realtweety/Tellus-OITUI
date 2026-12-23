@@ -55,6 +55,7 @@ BOOL sNotificationHapticEnabled;        // OITI > Notifications > Notification H
 BOOL sExtrasDoubleTapOpensTellus;      // Tellus > Extras > Double Tap Opens Tellus, key ExtrasDoubleTapOpensTellus (default NO); forced off by Apple Mode (0.4.1, IDEAS #13)
 BOOL sIslandNotificationTapDismisses;   // OITI > Notifications > Dismiss When Tapped, key NotificationTapDismisses (default NO); forced off by Apple Mode
 BOOL islandStartupHelloEnabled;        // OITI > Startup Animation (default NO)
+BOOL islandQueuingEnabled;             // Insula > Insula Queuing System: the Island content drop rules (default NO); forced off by Apple Mode
 CGFloat sIslandNoticeDuration = 4.0;   // seconds, key IslandNotificationsDuration, clamped 1 - 15
 
 

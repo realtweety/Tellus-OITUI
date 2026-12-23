@@ -110,6 +110,7 @@ extern BOOL islandNotificationsEnabled;
 extern BOOL islandNotificationsHideBanner;
 extern BOOL sIslandNotificationStackEnabled;
 extern CGFloat sIslandNoticeDuration;
+extern BOOL islandQueuingEnabled;   // the "Insula Queuing System" drop rules (IslandContent/OITIContentRules.xm); off by default, off in Apple Mode
 
 // The MobileGestalt cache location and keys (defined in Shared/OITIState.xm). The startup self-check (Safety/) and
 // StatusBar/OITIStatusBarProvider.xm both use them; OITIMachineHasNativeIsland is declared in Shared/OITIMobileGestalt.h.

@@ -188,6 +188,7 @@
 #import "DownloadProgress/OITIDownloadProgress.h"
 #import "IslandSize/OITIIslandSize.h"
 #import "IslandNotifications/OITIIslandNotifications.h"
+#import "IslandContent/OITIContentRules.h"
 #import "Startup/OITIStartup.h"
 #import "StatusBar/OITIStatusBar.h"
 #import "Safety/OITISafety.h"
@@ -196,7 +197,7 @@
 #import "Shared/OITIMobileGestalt.h"
 
 
-extern NSString * const kOITIBuildTag = @"OITI-exp-2026-12-22-c";
+extern NSString * const kOITIBuildTag = @"OITI-exp-2026-12-23-a";
 static NSString * const kOITIPrefsChangedNotification = @"com.wilburt.oiti/PrefsChanged";
 static NSString * const kOITIClearSafeModeNotification = @"com.wilburt.oiti/ClearSafeMode";
 static NSString * const kOITIRespringNotification = @"com.wilburt.oiti/Respring";
@@ -349,6 +350,9 @@ static void OITIHandleTellusDiagnosticsRequest(void) {
             OITIInstallContentResearchHooks();   // log only; installed after the diagnostic hooks so it wraps them
         }
         OITIInstallIslandNotificationHooks();
+        if (islandQueuingEnabled) {
+            OITIContentRulesInstallHooks();   // phase 3: the Insula queuing system's drop rules; installed only when the setting is on, so a default install has no new hook
+        }
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
             OITIRunStartupHello();
             if (sLog.enabled && sLog.level >= 1 &&

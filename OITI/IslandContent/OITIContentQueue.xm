@@ -11,6 +11,7 @@
 // the references to match, the same way OITIDownloadTracker.xm calls them. Do not rename this to .m.
 
 #import "IslandContent/OITIContentQueue.h"
+#import "IslandContent/OITIContentRules.h"   // phase 3: the drop rules, evaluated when a notification is about to present
 
 #import "Shared/OITIShared.h"   // OITIPresentNoticeElement, OITIRemoveNoticeItem, sDownloadItem
 
@@ -46,6 +47,10 @@
 
 - (BOOL)enqueueNotificationWithInfo:(NSDictionary<NSString *, NSString *> *)info
 {
+    // Phase 3: an Insula notification is about to present, so the drop rules get their chance to act (Rule 1
+    // cancels a registered charging element). A no-op unless islandQueuingEnabled is on; it never blocks or
+    // changes the presentation below.
+    OITIContentRulesNoticeAboutToPresent();
     // Phase 2: a thin forward, the same reason string OITIHandleBannerRequest used to pass directly, so every
     // branch inside the presenter (stack, timeout, tap/swipe, the download-sparing eviction rule) runs as before.
     return OITIPresentNoticeElement(info, @"notification");
