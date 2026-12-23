@@ -15,21 +15,19 @@ concurrency:
 jobs:
   build:
     name: Build OITCore + OITI + Tellus
-    # macos-15-intel for now (a stopgap). Preferred is macos-26 (arm64): the ccache + caching below
-    # are runner-agnostic, so this is a one-line flip to macos-26 once its fakeroot mismatch is solved
-    # (Homebrew's fakeroot ships an arm64 libfakeroot.dylib, but Theos's .deb packaging process is
-    # arm64e on macos-26, so dyld refuses the insert: "have 'arm64', need 'arm64e'"). Intel is
-    # temporary: Homebrew has stopped building Intel bottles and GitHub drops Intel runners in 2027.
+    # macos-15-intel for now. Preferred is macos-26 (arm64): Homebrew Tier 1 (deps from bottles, fast)
+    # and brew in /opt/homebrew. But macos-26 is not usable yet: on 2026-12-23 the arm64 pool first
+    # assigned a runner that never ran the job (cancelled after 15 min, no steps), then a run that got
+    # through setup failed at .deb packaging because Homebrew's fakeroot ships an arm64
+    # libfakeroot.dylib while the packaging process is arm64e, so dyld refuses the insert ("have
+    # 'arm64', need 'arm64e'"). Until that is solved (an arm64e fakeroot, or packaging without it),
+    # this stays on Intel + the rm workaround below. NOTE: this is a stopgap, not a destination --
+    # Homebrew has stopped building Intel bottles and GitHub drops Intel runners in 2027, so the
+    # macos-26 fakeroot issue must be solved before Intel stops working.
     runs-on: macos-15-intel
     timeout-minutes: 30
     env:
       THEOS_COMMIT: 6e7b8c40e0f5f9f5b2377800dc1e42cd2560d24a
-      HOMEBREW_NO_AUTO_UPDATE: "1"
-      HOMEBREW_NO_INSTALL_CLEANUP: "1"
-      CCACHE_DIR: ${{ runner.temp }}/ccache
-      CCACHE_MAXSIZE: 500M
-      CCACHE_COMPILERCHECK: content
-      CCACHE_BASEDIR: ${{ github.workspace }}
 
     steps:
       - name: Check out repository
@@ -37,63 +35,32 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check Xcode and fingerprint the toolchain
-        id: toolchain
-        shell: bash
+      - name: Check Xcode
         run: |
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
-          {
-            xcodebuild -version
-            xcrun --sdk iphoneos --show-sdk-version
-          } > "$RUNNER_TEMP/toolchain-info"
-
-          fingerprint="$(shasum -a 256 "$RUNNER_TEMP/toolchain-info" | awk '{print $1}')"
-          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
-
-      # Pinned Theos checkout, submodules, and the iOS SDK are stable until
-      # THEOS_COMMIT or the SDK version changes, so this cache can use a fixed key.
-      - name: Cache Theos and iOS SDK
+      - name: Cache Theos, iOS SDK, and Homebrew downloads
         uses: actions/cache@v6
         with:
-          path: ${{ runner.temp }}/theos
-          key: theos-${{ runner.os }}-${{ runner.arch }}-${{ env.THEOS_COMMIT }}-ios16.5-v2
-
-      # Use a per-run key so new Homebrew bottles downloaded during this run
-      # are saved, while restore-keys reuse the previous run's downloads.
-      - name: Cache Homebrew downloads
-        uses: actions/cache@v6
-        with:
-          path: ~/Library/Caches/Homebrew/downloads
-          key: homebrew-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/theos
+            ~/Library/Caches/Homebrew
+          key: theos-${{ runner.os }}-${{ runner.arch }}-${{ env.THEOS_COMMIT }}-ios16.5-homebrew-v1
           restore-keys: |
-            homebrew-${{ runner.os }}-${{ runner.arch }}-
-
-      # ccache survives make clean and reuses compiler results when the
-      # source, flags, compiler, and SDK inputs match.
-      - name: Cache compiler results
-        uses: actions/cache@v6
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.fingerprint }}-${{ env.THEOS_COMMIT }}-${{ github.run_id }}
-          restore-keys: |
-            ccache-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.fingerprint }}-${{ env.THEOS_COMMIT }}-
+            theos-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install build dependencies
-        shell: bash
         run: |
           # The macos-15-intel image ships an orphaned openssl@1.1 symlink at /usr/local/bin/openssl;
           # `brew unlink openssl@1.1` removes 0 symlinks (the image does not track it as linked), so it
           # stays and blocks openssl@3 -- which ldid pulls in -- from linking bin/openssl, failing
           # `brew install` with exit 1 before any build runs. Remove it so openssl@3 links cleanly.
-          # (macos-26 does not need this: its brew is /opt/homebrew and has no such symlink.)
           rm -f /usr/local/bin/openssl
-          brew install ldid fakeroot xz make ccache
+          brew install ldid fakeroot xz make
           echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
 
       - name: Install Theos
-        shell: bash
         run: |
           if [ ! -d "$RUNNER_TEMP/theos/.git" ]; then
             rm -rf "$RUNNER_TEMP/theos"
@@ -110,73 +77,38 @@ jobs:
           echo "THEOS=$RUNNER_TEMP/theos" >> "$GITHUB_ENV"
 
       - name: Install iOS 16.5 SDK
-        shell: bash
         run: |
           mkdir -p "$THEOS/sdks"
 
           if [ ! -d "$THEOS/sdks/iPhoneOS16.5.sdk" ]; then
-            curl --fail --location --retry 3 \
-              "https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz" \
-              --output "$RUNNER_TEMP/iPhoneOS16.5.sdk.tar.xz"
+            curl --fail --location --retry 3 "https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz" --output "$RUNNER_TEMP/iPhoneOS16.5.sdk.tar.xz"
             tar -xJf "$RUNNER_TEMP/iPhoneOS16.5.sdk.tar.xz" -C "$THEOS/sdks"
           fi
 
           test -d "$THEOS/sdks/iPhoneOS16.5.sdk"
 
-      - name: Reset compiler cache statistics
-        run: ccache --zero-stats
-
       - name: Build OITCore
         working-directory: OITCore
-        shell: bash
         run: |
-          CLANG="$(xcrun --find clang)"
-          CLANGXX="$(xcrun --find clang++)"
-          CCACHE="$(command -v ccache)"
-
-          DEBUG=1 make clean package \
-            TARGET_CC="$CCACHE $CLANG" \
-            TARGET_CXX="$CCACHE $CLANGXX" \
-            TARGET_LD="$CLANGXX"
-
+          DEBUG=1 make clean package
           test -f "$THEOS/lib/iphone/rootless/OITCore.dylib"
 
       - name: Build OITI
         working-directory: OITI
-        shell: bash
         run: |
-          CLANG="$(xcrun --find clang)"
-          CLANGXX="$(xcrun --find clang++)"
-          CCACHE="$(command -v ccache)"
+          DEBUG=1 make clean package
 
-          DEBUG=1 make clean package \
-            TARGET_CC="$CCACHE $CLANG" \
-            TARGET_CXX="$CCACHE $CLANGXX" \
-            TARGET_LD="$CLANGXX"
-
-      # A Tellus build problem must not hide the Insula packages, so this step
-      # may fail without stopping the job; the last step turns the run red.
+      # A Tellus build problem must not hide the Insula packages, so this step may fail without stopping the job;
+      # the last step turns the run red when it did.
       - name: Build Tellus
         id: tellus
         continue-on-error: true
         working-directory: TellusApp
-        shell: bash
         run: |
-          CLANG="$(xcrun --find clang)"
-          CLANGXX="$(xcrun --find clang++)"
-          CCACHE="$(command -v ccache)"
-
-          DEBUG=1 make package \
-            TARGET_CC="$CCACHE $CLANG" \
-            TARGET_CXX="$CCACHE $CLANGXX" \
-            TARGET_LD="$CLANGXX"
-
-      - name: Show compiler cache statistics
-        if: always()
-        run: ccache --show-stats
+          # TellusApp/Makefile has no "clean" target; the checkout is fresh, so none is needed.
+          DEBUG=1 make package
 
       - name: Collect packages
-        shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/tellus-packages"
 
@@ -190,7 +122,6 @@ jobs:
           ls -lh "$RUNNER_TEMP/tellus-packages"
 
       - name: Remove generated OITCore output before caching
-        shell: bash
         run: |
           rm -f "$THEOS/lib/iphone/rootless/OITCore.dylib"
           rm -rf "$THEOS/include/OITCore"
@@ -205,7 +136,6 @@ jobs:
 
       - name: Fail the run if the Tellus build failed
         if: steps.tellus.outcome == 'failure'
-        shell: bash
         run: |
           echo "The Tellus app build failed (the OITCore and OITI packages above were still built and uploaded)." >&2
           exit 1
