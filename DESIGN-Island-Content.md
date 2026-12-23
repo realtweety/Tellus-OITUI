@@ -1,0 +1,245 @@
+# Island content architecture — design
+
+> **Status:** draft v2, 22 Dec 2026 — the owner reviewed it and made the four key decisions (recorded in sections 5.1, 6, 9 and 11). This is the "written design, agreed with the owner before any code" that `PLANS.md` item 2 requires. **Phase 1 (section 13) has been implemented, built by CI and device-verified on the owner's iPhone 8 Plus (22 Dec 2026, build `OITI-exp-2026-12-22-b`, commit `16808bf`): the content-item/queue mechanism with Download Progress moved onto it, no visible change.** Phases 2–4 are not started. Every claim about Apple's system is marked: **[verified]** (seen in code or in a research log), **[proposed]** (my design, not yet built), or **[open]** (needs a decision, a measurement, or more research). Class names below were checked against the source, not taken from older docs.
+
+## 1. Scope
+
+One internal mechanism for everything that can appear in the Island — notices, Download Progress, the Hello animation, and the new context-aware prompts — so that activities stop replacing each other, and so Insula's events can be **slotted in beside Apple's own elements without replacing Apple's system**.
+
+This is not a public SDK. It is Insula's internal plumbing. It ships behind settings that are **off by default, off in Apple Mode, and safe-mode friendly**, and it must not change the stock look at defaults (`PLANS.md`, the owner's standing rules).
+
+## 2. Guiding constraints (the owner's, restated)
+
+1. **Slot beside Apple, never replace.** Apple's elements (charging, timer, music, hotspot, AirPods, …) keep their own registration, promotion and removal. Insula only adds its own content and, by rule, drops a specific Apple element when a rule says so.
+2. **Two rules are accepted for 0.5.0** (`PLANS.md` item 2):
+   - **Rule 1 — charging:** an Insula Island notification arrives while the charging indicator is showing → the charging indicator is cancelled and does not come back when the notification ends. Only while the user uses Island notifications; stock notifications (Apple Mode) do not do this.
+   - **Rule 2 — AirPods:** Apple's AirPods connection indicator and Insula's own prompt for the same connection fire at the same time → Apple's is dropped and Insula's has the Island.
+3. **New features and diagnostics are off by default, off in Apple Mode, safe-mode friendly, low risk; the stock look at defaults does not change.**
+4. **Design before code; existing features move one at a time with a device check and a way back** (`PLANS.md` item 2 phases).
+5. **Performance budgets come from on-device measurements**, not guesses (`IDEAS.md` principles; the test phone is an A11). *Amended by the owner's decision (22 Dec 2026): the cost of what is being built here is bear-zero — event-driven bookkeeping, no polling, no per-frame work — so no measurement budget is set for it. See section 9.*
+
+## 3. What is already true (verified from the code)
+
+The pieces a queue needs mostly exist; they are implicit and tangled rather than absent.
+
+### 3.1 One presentation path already exists — [verified]
+
+`OITIPresentNoticeElement(info, reason)` in `OITI/IslandNotifications/OITINoticePresenter.xm` already serves **all three** current content types, told apart only by the `reason` string and special-case branches:
+
+- `"notification"` — real notifications (`OITIHandleBannerRequest`).
+- `"startup-hello"` — the Hello animation (`OITI/Startup/OITIStartupHello.xm`).
+- `"download-progress"` — Download Progress, Detailed look (`OITI/DownloadProgress/OITIDownloadTracker.xm`).
+
+It builds the element, registers it, schedules its timeout, manages the stack, and attaches tap/swipe recognizers. A parallel removal path, `OITIRemoveNoticeItem(item, reason)`, ends an item and promotes the newest survivor.
+
+### 3.2 The element and its registration — [verified]
+
+- The element class is a runtime subclass, `OITINotificationElement`, of Apple's `SBSystemApertureProvidedContentElement` (`OITINoticeElement.xm`). It answers `hasAlertBehavior` (the newest item), `hasActivityBehavior` (ours but not newest), `hasIndicatorBehavior` (NO) and `preferredAlertingDuration:` (per item: a notice gets the notice duration, a download 86400 s, the Hello its clip length).
+- Content is built from `SBUISystemApertureCustomContentProvider` wrappers (leading / trailing / primary / secondary) inside one `SBUISystemApertureContentProvider`.
+- Registration goes through `SBSystemApertureController -registerElement:` (or a `SAUISystemApertureManager`), which returns an **assertion** (`SAUIElementAssertion`) — the handle that ends the element.
+- The item's identifier must be an **object** answering `elementIdentifier` (a plain string crashed Apple's code); `OITIElementIdentifierStub` does this.
+- Dismissal (`OITIDismissNoticeItem`) already ends an element with `invalidateWithReason:layoutModeChangeReason:` — the exact call round 2 validated against Apple's elements.
+
+### 3.3 State is split across globals — [verified]
+
+` sIslandNoticeItems` (the stack, limit 4), `sDownloadItem`, `sStartupHelloItem`, `sPendingNoticeRequest`, `sDownloadShownAt`, `sDownloadDropCount`. Downloads and the Hello are tracked **beside** the stack, with ad-hoc interactions (a running Detailed download is spared eviction; the Hello yields to charging via `OITIIsChargingSystemElement`). This split is the main thing a queue would unify.
+
+### 3.4 Failure machinery already exists — [verified]
+
+- **Promotion guard** (`OITINotificationHooks.xm`): hooks `-[SAUISystemApertureManager _reevaluatePromotedElements]`; while any OITI element is live it catches the exception Apple throws when an element has no view controller, logs it, dismisses our items, and after **5** catches switches element creation off until the next respring (`sPoCDisabledAfterFailure` + the `OITIElementsOff.plist` Settings banner). With none of ours live it **rethrows**, so Apple's own behaviour is never changed.
+- **Element recovery breadcrumb** (`OITINoticeSupport.xm`): written synchronously just before the risky `registerElement:` call; a crash leaves it, and the next launch opens a short window with elements off (stock banners) — `OITIElementRecoveryActive`.
+- **Respring-loop guard** (`OITISafety.xm`): records each launch, trips **safe mode** (no hooks installed) after 5 launches in 120 s, clears history after 45 s stable; a respring requested from Insula's settings does not count.
+- **Apple Mode**: one override block in `preferencesChanged` forces the customisation flags off (so every feature, including a future queue, must be gated there too).
+
+### 3.5 The stack cards are notification-only — [verified]
+
+`OITI/IslandNotifications/OITINoticeStackCards.xm` draws the older notices as cards under the Island. This is a notification-specific renderer; it is **not** part of the core element path and phases 1–2 must leave it untouched.
+
+## 4. What the research established (rounds 1, 1b, 2)
+
+From `LEARNINGS.md` ("Apple's Island elements and alerts", "Dropping Apple's Island elements") and the round-2 log (`~/Downloads/content-round2.log`). All on the owner's iPhone 8 Plus, iOS 16.7.16.
+
+- **[verified]** Everything registers through `-[SAUISystemApertureManager registerElement:]` and gets an `SAUIElementAssertion`. Match Apple's elements by **identifier and client, never class name** (class names can be obfuscated — the flashlight's was `_a1OpyV3kGCtoOwB`).
+- **[verified]** The promotion order is whatever `-[SBSystemApertureElementAuthority elementsOrderedByPromotionFromTemporallyOrderedElements:withPreviousOrdering:]` returns. Apple promotes **one alert at a time**; alerts stay promoted 3.0 s and, without intervention, **come back** after an OITI notice ends (round 1b: charging and AirPods both returned and ran a fresh 3.0 s).
+- **[verified, round 2]** An Apple alert **can be dropped for good**, two ways, both safe on charging and on AirPods:
+  - **`filter`** — take the element out of the promotion order the authority returns, for as long as its registration lives (the `ORDER` line then shows `filtered=[…]`). Soft drop; the registration is untouched.
+  - **`invalidate`** — call `invalidateWithReason:@"OITI" layoutModeChangeReason:0` on the element's **assertion**. Hard drop; the call runs the normal removal chain, **returned cleanly (no exception, no crash)**, and Apple **did not re-register** the element while the trigger persisted (charger connected / AirPods in ear).
+- **[verified]** A control run with nothing armed showed normal 3.0 s charging behaviour — the research hooks do not affect Apple when unused.
+- **[open]** What starts an Apple element's removal **on its own** was never caught (round 1b). **[open]** Hardware-Island-phone behaviour. **[open]** Whether `filter`/`invalidate` are equally safe for **non-alert** elements (timer, Now Playing, activities) — only alerts were tested.
+- **[open]** A `filter` is keyed to one registration; a **later** registration of the same kind is not filtered (round 2 saw one charging registration ~40 s after a filtered one, promoted normally). Whether that second registration was a user replug or Apple re-registering was not established.
+
+## 5. Proposed design
+
+Three layers, each small. The point is to make the existing implicit path explicit, not to rewrite it.
+
+### 5.1 Content item / provider — [proposed]
+
+Replace the loose `info` dictionary + `reason` string + the `sDownloadItem`/`sStartupHelloItem` globals with one **content item** object that describes itself:
+
+- `kind` (notification / download / hello / prompt / …),
+- the four content views (leading / trailing / primary / secondary) — or a builder block,
+- `priority` and `lane` (see 5.3),
+- `timeout` (0 = the source decides when it ends, as a download does today),
+- `interruptible` / `interrupts` (can it be replaced; does it replace what is showing),
+- callbacks: `onTap`, `onDismiss`, `onEnd`.
+
+A **provider** is whatever produces items (the banner hook, the download tracker, the Hello, a future context rule). Providers hand items to the queue; they do not touch Apple's classes directly. The current `OITIPresentNoticeElement`/`OITIRemoveNoticeItem`/`sIslandNoticeItems` become the queue's internals, so **phases 1–2 change no look or behaviour** — the item object is a repackaging of what the `reason` branches already special-case.
+
+> **Pushback / risk:** the temptation is a grand unified renderer. Resist it. The Detailed download look, the Hello's video card and the notification stack have genuinely different views and timings; the abstraction should cover *lifecycle and ordering*, not force one view model. If a feature does not fit the item shape, it stays on the old path until it fits.
+
+> **Decision (owner delegated it, 22 Dec 2026):** build the **queue + content item + the small rule table** now — what phases 1–3 need. Do **not** build a general provider/plugin interface (a registry, an external API) until phase 4, when the first genuinely new source (the context prompt) appears and its needs are concrete. The three built-in sources (banner hook, download tracker, Hello) are the queue's clients through the content-item object; no plugin layer for now.
+
+### 5.2 The queue — [proposed]
+
+The queue owns the set of Insula items that may be on the Island and the order they present in. It keeps today's rules (newest is the alert, older ones are compact activities / stack cards, limit 4, a running download is spared eviction) but expresses them as queue policy instead of scattered branches. One item is "on the Island" at a time in the alert lane; the rest wait.
+
+The queue is **off unless a feature that uses it is on**, and **off in Apple Mode** (section 7). At defaults it registers nothing and changes nothing.
+
+### 5.3 Interleaving with Apple's elements — [proposed]
+
+Two operations, both already proven in round 2, exposed as queue primitives:
+
+- **`dropForGood(element)`** → `invalidate` on the element's assertion. Used where the owner's rule says "does not come back" (Rule 1). Strongest; it ends Apple's registration.
+- **`suppressWhile(element, condition)`** → `filter`. Used where an Apple element should stay out of the way only while an Insula item is up, and Apple may legitimately bring it back later.
+
+The queue never registers, restyles or re-parents an Apple element. It only (a) adds its own items beside them and (b) drops a specific Apple element when a rule fires.
+
+**Matching** an Apple element uses identifier + client (never class name), the same way the research code does (`OITIContentAutoMatches`). The charging element is `SBChargingSystemApertureElementProvider` (client `com.apple.springboard`); the AirPods element carries the generic identifier `systemApertureElementIdentifierUnknown` and is identified by client `com.apple.BluetoothUIService` — both verified in the round-1/2 logs.
+
+### 5.4 The rule engine ("if X then Y") — [proposed]
+
+A small, code-driven table — **not** a scripting language. Each rule is:
+
+- a **trigger**: an Apple element registers (matched by identifier/client), or an Insula item is about to present, or a context event (phase 4),
+- a **condition** (optional): e.g. "only while Island notifications are on", "only if the user has chosen a music app",
+- an **action**: drop an Apple element (`dropForGood` / `suppressWhile`), or present an Insula item.
+
+The two accepted rules are the first two entries (section 6). Rules are evaluated on the registration/presentation events the queue already sees; there is no polling.
+
+> **Risk:** a general rule engine is how this could balloon. Keep phase 3 to the two accepted rules plus the queue's own priority/interruption policy. Context rules (phase 4) only enter once the queue is solid and a rule's needs are concrete.
+
+## 6. The two accepted rules, concretely
+
+### Rule 1 — charging — [proposed, mechanism verified]
+
+- **Trigger:** an Insula notification is about to present **and** the charging element (`SBChargingSystemApertureElementProvider`) is showing or registered.
+- **Action:** `dropForGood(charging)` — verified in round 2: the indicator does not return after the notice, and Apple does not re-register while the charger stays connected.
+- **Condition:** only while the user uses Island notifications (Apple Mode / notifications off → no drop; stock behaviour).
+- **Replug semantics (owner decision, 22 Dec 2026):** on a later replug (a new charging registration) the indicator is cancelled again **only if an Insula notification/notice is up**; otherwise Apple's charging indicator shows normally. The cancellation is not sticky across the charge session — it is tied to an Insula notice being up.
+- **Mechanism (owner decision, 22 Dec 2026): `dropForGood` (invalidate).** Round 2 proved it returns cleanly, does not re-register while the trigger persists, and matches the "cancelled for good" wording. Ending Apple's registration is accepted as low-risk given that clean result; the promotion guard (section 8) stays the backstop.
+
+### Rule 2 — AirPods — [proposed, mechanism verified]
+
+- **Trigger:** the AirPods element (client `com.apple.BluetoothUIService`) registers, **and** Insula has its own prompt for the connection (phase 4's "open music app?" prompt; in phase 3 there is no prompt yet, so the rule is inert or only suppresses).
+- **Action:** drop Apple's AirPods indicator (`dropForGood`, per round 2) and let Insula's prompt have the Island.
+- **Scope (owner decision, 22 Dec 2026):** do **not** suppress Apple's AirPods indicator when no music-app prompt is configured — that would silently eat a system alert. Phase 3 ships the plumbing and Rule 1; Rule 2's user-visible half (suppress + prompt) goes live only with phase 4's prompt, and only when the user has opted in.
+
+## 7. Apple Mode and safe mode — [proposed]
+
+- **Apple Mode:** the queue registers nothing and applies no drop rules. Apple's Island behaves exactly stock. This follows the existing pattern (Apple Mode forces the customisation flags off in `preferencesChanged`); the queue's enable flag is forced off in the same block.
+- **Safe mode:** no hooks are installed at all (the loop guard), so the queue is inert. The queue's own drop operations must also be skipped when `sSafeModeActive` or when element creation is off (`sPoCDisabledAfterFailure`).
+- **Defaults:** every queue-related setting defaults off; a fresh install shows the stock Island.
+
+## 8. Failure handling — [proposed, builds on verified machinery]
+
+The queue must not become a new crash-loop source. It reuses what exists and adds two rules:
+
+1. **Registration crashes** keep using the promotion guard (catch while ours are live, rethrow otherwise, 5-strike switch-off, `OITIElementsOff` banner) and the recovery breadcrumb. A queue item that fails to register is removed and the queue continues — it must not take the stack down with it.
+2. **Drop operations are defensive** (the research code is the model): match by encoding before hooking; hold Apple's assertion/element **weakly** except for the brief window needed to act; skip a drop if the target is already gone or too old (round 2 used a 25 s staleness guard); wrap every call in `@try`; log and continue on failure. A failed drop is logged, never fatal.
+3. **The promotion-order hook** (needed for `filter`) runs on every order change. It must call `%orig` first, never throw (the research hook wraps its body in `@try` and returns the original result untouched), and early-return when no drop is active. This is a correctness/safety requirement, not a performance one — the hook is event-driven and its cost is bear-zero (section 9).
+4. **The respring-loop guard is untouched.** If the queue ever contributes to a crash loop, safe mode turns it off wholesale — that is the intended backstop.
+
+## 9. Performance and battery — owner decision: bear-zero, no budget
+
+The owner judged (22 Dec 2026) that this build's cost is **bear-zero** and waived the on-device measurement budget that `PLANS.md` item 2 listed for the design. The design bears that out: the queue is **event-driven bookkeeping** — no polling, no timers, no per-frame or display-link work. The only always-on hook (promotion order) fires on discrete element register/remove/promote events and early-returns when no drop is active; the drop operations and rule evaluation are one-shot. Memory is a handful of item objects and **weak** references to Apple's assertions (never retained past the brief window needed to act). No continuous work means no battery impact.
+
+`PLANS.md` item 2 still lists "performance budgets from on-device measurements" as a design requirement; the owner's waiver supersedes it for this build. If a later phase adds anything continuous (a timer, a per-tick check, a renderer), measurement comes back for that — not for the queue and rules described here.
+
+## 10. Phasing (from `PLANS.md` item 2), with acceptance and a way back
+
+Each phase is shippable on its own; one feature moves at a time; every phase needs a device check, the safe-mode path re-tested, no regression in existing features, and a way back.
+
+1. **Provider mechanism + move Download Progress.** Introduce the content item / queue; move the Detailed download onto it. **No change in look or behaviour.** Acceptance: the download bar, its pause/complete/cancel states, the system-dismissed back-off and the "spared from eviction" behaviour all match today's, on the device. Way back: the download stays on the old path if the queue misbehaves (the two paths can coexist during the move).
+2. **Move notifications and the Hello.** Again unchanged. Acceptance: the stack, cards, taps, swipes, timeouts, the Hello video and its yield-to-charging all match today's. Way back: per feature.
+3. **The queue + the two rules.** Insula's events slotted beside Apple's by rule; priority/interruption policy for Insula's own content. **First user-visible change** (Rule 1 becomes live). Acceptance: Rule 1 behaves per the owner's decision (incl. the replug answer); safe-mode and Apple Mode paths intact; no regression. Way back: the rules sit behind a setting that is off by default.
+4. **Context awareness on top of the queue.** The AirPods rule first (the prompt, the chosen music app, the app list). The order is Claude's dependency proposal — the AirPods rule needs the queue to drop Apple's indicator; the owner decides. Acceptance: per `PLANS.md` (the prompt, the app picker, the no-music-app case all answered).
+
+## 11. Decisions and open questions
+
+**Decided (owner, 22 Dec 2026) — recorded in sections 5.1, 6 and 9:**
+- Rule 1 replug: cancelled again **only if an Insula notification/notice is up**; not sticky across the charge session.
+- Rule 1 mechanism: **invalidate** (`dropForGood`).
+- Rule 2: do **not** suppress Apple's AirPods indicator when no prompt is configured.
+- Abstraction: build the **queue + content item + rule table** now; **defer** a general provider/plugin interface to phase 4 (owner delegated this call).
+- Performance budget: **waived** — the cost is bear-zero (section 9).
+
+**Research still needed:**
+- What starts an Apple element's removal on its own (round 1b never caught it).
+- Hardware-Island-phone behaviour (needs a tester — the call for testers is outstanding).
+- Whether `filter`/`invalidate` are safe for non-alert elements (timer, Now Playing, activities).
+- How Settings can list installed apps; how a tap on the Island opens a chosen app; what the prompt does when no music app is chosen (`PLANS.md` item 2).
+
+## 12. What this design deliberately does not do
+
+- It does not replace, restyle or re-parent any Apple element.
+- It does not build a general scripting/rule language.
+- It does not force one view model on the download, the Hello and notifications.
+- It does not change the stock look at defaults, and nothing here is on unless a setting turns it on.
+- It does not assign a release number or date.
+
+## 13. Phase 1 implementation plan (drafted 22 Dec 2026; **implemented, CI-built and device-verified 22 Dec 2026** — build `OITI-exp-2026-12-22-b`, commit `16808bf`; sections 1–12 are approved and unchanged)
+
+**Scope.** Phase 1 = introduce the content-item / queue mechanism and move the **Detailed** download element onto it. No change in look or behaviour. Out of scope: the **Minimal** download pill (it is OITI's own window, not an Apple Island element — the queue is for Island elements); notifications and the Hello (phase 2); the `filter`/`invalidate` drop rules (phase 3).
+
+**Why the phase 1 queue is a thin facade.** Section 5.2 has the queue eventually *absorb* the presentation path; that cannot happen in phase 1, because the presenter still serves notifications and the Hello. So in phase 1 the queue is a facade over the proven primitives: `enqueue` builds the same `info` and calls `OITIPresentNoticeElement(info, @"download-progress")`; `dequeue` calls `OITIRemoveNoticeItem(item, reason)`. Behaviour is preserved **by construction** — the same code runs. Phase 2 (notifications + Hello move over) is when the primitives get absorbed into the queue. This is the design's "move Download Progress first, validate the mechanism on one feature".
+
+**Interface (minimal phase 1 slice — illustrative, not final).**
+
+```objc
+// OITIContentItem — a typed wrapper over the presenter's item dictionary. The dictionary stays the
+// single source of truth (the presenter owns it); this is accessors, not a second storage.
+@interface OITIContentItem : NSObject
+@property (nonatomic, readonly) OITIContentKind kind;                       // .download in phase 1
+@property (nonatomic, readonly) NSDictionary *item;                         // the underlying item dictionary
+@property (nonatomic, readonly) UIView *primaryView, *secondaryView, *trailingView;
+@property (nonatomic, readonly) UIView *downloadBar, *downloadDetail;       // the Detailed-look slots
+@end
+
+// OITIContentQueue — the facade in phase 1.
+@interface OITIContentQueue : NSObject
++ (instancetype)sharedQueue;
+- (OITIContentItem *)enqueueDownloadWithInfo:(NSDictionary *)info;   // → OITIPresentNoticeElement(info, @"download-progress"); nil on failure
+- (void)dequeue:(OITIContentItem *)item reason:(NSString *)reason;   // → OITIRemoveNoticeItem(item, reason)
+@property (nonatomic, readonly) OITIContentItem *downloadItem;       // the current Detailed download item, or nil (reads the presenter's sDownloadItem)
+@end
+```
+
+**Per-file changes.**
+
+1. **New `OITI/IslandContent/OITIContentItem.h/.xm`** — the typed wrapper (accessors for the item-dictionary keys the tracker already reads: `downloadBar`, `downloadDetail`, `trailingView`, `primaryView`).
+2. **New `OITI/IslandContent/OITIContentQueue.h/.xm`** — the facade (`enqueueDownloadWithInfo:`, `dequeue:reason:`, `downloadItem`). `downloadItem` reads the presenter's `sDownloadItem`, already `extern` in `OITIIslandNotifications.h`.
+3. **Edit `OITI/DownloadProgress/OITIDownloadTracker.xm`** — the calls that cross into the presentation layer go through the queue:
+   - present, in `OITIDownloadsRefresh` (the Detailed branch): `OITIPresentNoticeElement(info, @"download-progress")` → `[[OITIContentQueue sharedQueue] enqueueDownloadWithInfo:info]`;
+   - every `OITIRemoveNoticeItem(sDownloadItem, …)` (in `OITIDownloadsRefresh`, `OITIDownloadEnd`): → `[[OITIContentQueue sharedQueue] dequeue:… reason:…]`;
+   - the view reads in `OITIDownloadUpdateViews` (`item[@"downloadBar"]` &c.) → the content-item's typed accessors.
+   - **Untouched:** all tracker state (`sDownloads`, `sDownloadCollapsed`, `sDownloadNextPresentAttempt`, `sDownloadDropCount`, `sDownloadCompleteGeneration`), the speed smoothing / ETA / fraction-mode logic, the back-off, the completion haptic, the test download, the Minimal pill, and the sources. That is download logic, not queue logic, and phase 1 does not move it.
+4. **Edit `OITI/Makefile`** — add the two new files to `OITI_FILES` (a file left out compiles nothing and fails only at link).
+5. **`OITINoticePresenter.xm`: no change in phase 1.** The queue calls its existing functions, and `OITIDownloadItemRemoved` stays the removal callback (the presenter already calls it from `OITIRemoveNoticeItem`).
+
+**Fallback / way back.** The old path stays intact — the queue calls it. If the queue misbehaves the tracker calls `OITIPresentNoticeElement` / `OITIRemoveNoticeItem` directly again (revert change 3); the two paths coexist, which is the way back section 10 promises. Full revert = `git checkout` the tracker and remove the new files.
+
+**Behaviour to verify on the device (phase 1 acceptance is "no change", so each of these is a regression risk the port could introduce):**
+
+- the Detailed bar shows percent, bytes, speed and ETA, and the Paused / Installing… / Downloading states;
+- completion: the green check badge in the trailing slot, the 3.0 s hold, then removal — and the generation guard still stops a stale removal when a new download starts or one is cancelled;
+- cancel: the red "Download cancelled", the 1.6 s hold, removal;
+- the system-dismissed back-off: element left the screen while it should still show → re-present at 1.5 / 4.5 / 13.5 / 30 s, collapse after 5 drops;
+- the eviction-spared rule: a running Detailed download is not evicted by a new notification;
+- the idle limits (`DownloadIdleAfterMB` / `Percent` / `Seconds`): the Island returns to idle, the download carries on, collapsed until the next download;
+- the stack-card sync (`OITIDownloadUpdate`) shows the same state on the download's card;
+- several downloads: only the ended one is removed, the snapshot averages, fraction mode takes the mean;
+- feature switched off → removal; the Minimal style still uses the pill, unchanged; the completion haptic still fires.
+
+**Device check (the acceptance).** Settings > Insula > Download Progress, style Detailed: run the built-in test download (and a real App Store download if possible); walk running → paused → installing → complete, then a separate cancelled one; confirm every bullet above; then switch to Minimal (pill unchanged) and toggle Apple Mode. Record the result in `OVERVIEW.md`. The phase does not ship until this passes on the phone.
+
+**Size and why it is staged.** The rewire itself is small — three call sites plus two small new files. The risk is not the volume of code but the behavioural equivalence above, none of which can be checked without the phone. That is why phase 1 is written up here for review and a device test rather than rewired unattended overnight.
