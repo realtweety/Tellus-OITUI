@@ -801,8 +801,13 @@ static NSString *OITIPositionString(double value) {
     PSSpecifier *specifier = objc_getAssociatedObject(sender, @selector(oitiOpenLink:));
     NSString *controllerName = [specifier propertyForKey:@"detail"];
     Class controllerClass = NSClassFromString(controllerName);
-    if (controllerClass && [controllerClass isSubclassOfClass:[OITIBaseListController class]]) {
-        OITIBaseListController *controller = [controllerClass new];
+    // Most detail pages are OITIBaseListController (plist-driven cards), but the music-app picker is a
+    // plain view controller with its own searchable table (the card framework cannot show one). Any view
+    // controller can be pushed onto the navigation stack, so accept any UIViewController subclass; the
+    // specifiers come from our own plists, so this only widens what we already control and leaves every
+    // existing page (all OITIBaseListController subclasses) behaving exactly as before.
+    if (controllerClass && [controllerClass isSubclassOfClass:[UIViewController class]]) {
+        UIViewController *controller = [controllerClass new];
         controller.title = [specifier propertyForKey:@"label"];
         [self.navigationController pushViewController:controller animated:YES];
     }
