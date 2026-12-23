@@ -349,7 +349,7 @@ The methods are thin: `return OITIPresentNoticeElement(info, @"notification");` 
 4. **The setting — "Insula Queuing System".** Key `islandQueuingEnabled`, default off. Title **"Insula Queuing System"**, description **"An opinionated queuing system for Apple's Dynamic Island events and Insula's Dynamic Island events."** (the owner's words). Its own Settings group; exact plist/pane placement settled at implementation.
 5. **Deferred "priority/interruption" work — stands as drafted.** The owner read the plan and raised no objection, so the deferral holds: phase 3 does not rework Insula's internal item ordering (the presenter already does it; reworking that is a separate user-visible change for a later phase if the owner wants it).
 
-## 16. Phase 4 implementation plan (context awareness — the AirPods rule + prompt — drafted 23 Dec 2026; **NOT built; needs the owner's sign-off on the open questions at the end before any code**)
+## 16. Phase 4 implementation plan (context awareness — the AirPods rule + prompt — drafted and **approved 23 Dec 2026**; the owner said "move on with Phase 4" after the five proposals below were put to him, so the proposed defaults are adopted and the build is starting — he can refine any of them, especially the prompt wording (#4), as we go)
 
 **Scope.** Phase 4 is the second of the owner's two required 0.5.0 features (PLANS item 2 #2): **context awareness**, as "If X, then Y" rules. The first — and for now only — rule: **when AirPods connect, the Island asks whether to open the music app the user chose.** This ships:
 
@@ -403,10 +403,10 @@ Out of scope: rules beyond AirPods (timer, hotspot, low battery — undecided, a
 
 **Size and risk.** Bigger than phase 3: a new Settings picker (app enumeration via private API — the one genuine research item), a new prompt content kind, and Rule 2's trigger wiring. The drop mechanism and the trigger are proven (phase 3 / round 2); the risk is concentrated in the picker (private-API app listing with names/icons) and the prompt UX. `tools/offline_check.sh` covers compile + link closure + the ctor-path guard; only the CI Theos link and the phone confirm runtime behaviour.
 
-**Open questions for the owner (answer these before phase 4 code starts):**
+**Decisions (owner, 23 Dec 2026 — he said "move on with Phase 4" after these were put to him, so the proposed defaults are adopted; he can refine any, especially #4):**
 
-1. **Scope — AirPods only, or the start of the general mechanism?** Proposed: ship the AirPods rule as the first "If X, then Y" context rule on a minimal general rule table; more rules later, one pair at a time (the owner's rule). OK?
-2. **The no-music-app case.** Proposed: no prompt and no suppression (the stock AirPods indicator) — consistent with the owner's "do not suppress without a prompt" decision. OK? (The design doc left this explicitly open.)
-3. **The picker's app list.** The owner said "a setting lists the apps installed on the phone." Proposed: list installed apps (names + icons where resolvable), possibly excluding obvious system/hidden ones; the user picks any. Filter to music-capable apps (there is no reliable marker for that), or list all installed?
-4. **The prompt's look and duration.** Proposed: a notice-style element, the app's icon + name and "Open [app]?", tap opens it, a notice-like timeout (does not linger). Wording and duration are the owner's call.
-5. **A failed prompt.** Proposed: drop Apple's AirPods indicator only if the prompt can actually be shown, so a failed prompt never silently eats a system alert. OK?
+1. **Scope — AirPods first, on a minimal general rule table.** The AirPods rule is the first "If X, then Y" context rule; more rules come later, one pair at a time with the owner (his standing rule). No general provider/plugin interface yet (deferred by his 22 Dec decision).
+2. **The no-music-app case — no prompt, no suppression.** With no music app chosen (or the chosen app no longer installed), the rule is inert and Apple's AirPods indicator is stock. This follows the owner's 22 Dec decision ("do not suppress Apple's AirPods indicator when no prompt is configured"); the design doc had left it explicitly open.
+3. **The picker lists installed apps.** It lists the apps installed on the phone (names + icons where resolvable), optionally excluding obvious system/hidden ones, and the owner picks any — there is no reliable "music-capable" marker to filter on, so no filtering.
+4. **The prompt — notice-style, "Open [app]?", notice-like timeout.** A notice-style Island element with the app's icon + name and an "Open [app]?" affordance; tapping it opens the app via `OITIOpenApp`; it carries a notice-like timeout (does not linger). **The exact wording and duration are the owner's to refine** — "Open [app]?" is the working default.
+5. **A failed prompt never eats the alert.** Apple's AirPods indicator is dropped only if the prompt can actually be shown, so a failed presentation never silently removes a system alert.
