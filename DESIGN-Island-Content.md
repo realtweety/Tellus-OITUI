@@ -243,3 +243,49 @@ Each phase is shippable on its own; one feature moves at a time; every phase nee
 **Device check (the acceptance).** Settings > Insula > Download Progress, style Detailed: run the built-in test download (and a real App Store download if possible); walk running → paused → installing → complete, then a separate cancelled one; confirm every bullet above; then switch to Minimal (pill unchanged) and toggle Apple Mode. Record the result in `OVERVIEW.md`. The phase does not ship until this passes on the phone.
 
 **Size and why it is staged.** The rewire itself is small — three call sites plus two small new files. The risk is not the volume of code but the behavioural equivalence above, none of which can be checked without the phone. That is why phase 1 is written up here for review and a device test rather than rewired unattended overnight.
+
+## 14. Phase 2 implementation plan (drafted 22 Dec 2026; notifications + Hello onto the queue, no behaviour change — **code written and offline-checked 22 Dec 2026, build tag `OITI-exp-2026-12-22-c`; not yet CI-built or device-tested**)
+
+**Scope.** Phase 2 = route the **notification** and the **Hello** presentation through the content queue, the same way phase 1 routed the Detailed download. No change in look or behaviour. Out of scope: the queue *absorbing* the presenter's body (section 5.2's longer-term shape — that is a later refactor, not this phase); the `filter`/`invalidate` drop rules (phase 3); the stack cards (`OITINoticeStackCards.xm`, which section 3.5 says phases 1–2 leave untouched); the removal paths (they stay on `OITIRemoveNoticeItem`, driven by the presenter's own stack machinery and the notification-only card renderer).
+
+**Why phase 2 is a facade extension, not an absorption.** Section 13 noted phase 2 is "when the primitives get absorbed into the queue". Reading the code, the honest minimal step that satisfies "no change in behaviour" is to extend the *same thin facade* phase 1 built: the queue gains `enqueueNotificationWithInfo:` and `enqueueHelloWithInfo:`, each forwarding to the proven `OITIPresentNoticeElement(info, reason)`, and the two present call sites route through the queue. Absorbing the 290-line `OITIPresentNoticeElement` body into the queue is a much larger rewrite whose only benefit is structural; it buys nothing the rule phase (3) needs and contradicts the design's own "resist the grand unified renderer" pushback (section 5.1). So phase 2 makes the queue the **single presentation entry point** for all three features (download, notification, Hello) while the presenter stays the implementation — behaviour preserved **by construction**, the same argument as phase 1. Absorption can follow later if a concrete need appears.
+
+**Interface (the phase 2 slice).**
+
+```objc
+// OITIContentQueue.h — additions over phase 1.
+// Presents a notification element for `info` through the queue. Returns YES when the element went up
+// (the caller fades the stock banner only then), matching OITIPresentNoticeElement(info, @"notification").
+- (BOOL)enqueueNotificationWithInfo:(NSDictionary<NSString *, NSString *> *)info;
+
+// Presents the Hello animation element for `info` through the queue. Returns YES when it went up (the
+// caller persists the cooldown only then), matching OITIPresentNoticeElement(info, @"startup-hello").
+- (BOOL)enqueueHelloWithInfo:(NSDictionary<NSString *, NSString *> *)info;
+```
+
+The methods are thin: `return OITIPresentNoticeElement(info, @"notification");` and `… @"startup-hello");`. The `reason` strings are unchanged, so every special-case branch inside the presenter (the Hello's video card and timeout, the notification's stack/tap/swipe, the download-sparing eviction rule) runs exactly as before.
+
+**Changes.**
+
+1. **`OITI/IslandContent/OITIContentQueue.h` / `.xm`:** add the two methods above (header doc + implementation). The `.xm` already imports `Shared/OITIShared.h` (which declares `OITIPresentNoticeElement`), so no new import. The file stays `.xm` (the linkage lesson, `LEARNINGS.md`).
+2. **`OITI/IslandNotifications/OITINoticePresenter.xm` (`OITIHandleBannerRequest`, the `dispatch_async` block):** replace `BOOL shown = OITIPresentNoticeElement(info, @"notification");` with `BOOL shown = [[OITIContentQueue sharedQueue] enqueueNotificationWithInfo:info];`. Add `#import "IslandContent/OITIContentQueue.h"`. The `sPendingNoticeRequest` set/clear around the call is untouched (the queue does not manage it — the caller keeps ownership, as in phase 1).
+3. **`OITI/Startup/OITIStartupHello.xm` (the readiness block):** replace `BOOL shown = OITIPresentNoticeElement(info, @"startup-hello");` with `BOOL shown = [[OITIContentQueue sharedQueue] enqueueHelloWithInfo:info];`. Add the import. The cooldown persistence (`if (shown) …`) is untouched.
+4. **`OITI/Tweak.xm`:** bump `kOITIBuildTag` (Insula code changed).
+5. **Docs:** `OVERVIEW.md` / `PLANS.md` phase-2 status; this section's status line once device-verified.
+
+**Untouched (the regression surface is only the two call sites):** the whole of `OITIPresentNoticeElement` and `OITIRemoveNoticeItem`; the stack, timeouts, tap/swipe/Hello-tap actions; the stack cards; `OITICancelStartupHello` (yield-to-charging); the download tracker (already on the queue); the promotion guard, recovery breadcrumb and loop guard.
+
+**Fallback / way back.** Per feature: if a notification misbehaves, change `OITIHandleBannerRequest` back to calling `OITIPresentNoticeElement` directly (one line); same for the Hello. The queue methods can stay (unused) or be removed. Full revert = `git checkout` the two call-site files and the queue header/impl.
+
+**Behaviour to verify on the device (phase 2 acceptance is "no change"):**
+
+- a real notification (Messages / any app): the Island notice goes up with icon, title, message; the stock banner fades only when the element went up; the notice times out after the set duration; tap dismisses (with Dismiss When Tapped on) or stays to timeout (off); swipe up dismisses;
+- a stack: several notices in quick succession → newest is the alert, older ones become cards under the Island, limit 4, the oldest evicted at capacity; a demoted notice's timer restarts (Expanded/Wide) and does not (Compact);
+- a running Detailed download is **not** evicted by a new notification (the sparing rule);
+- the Hello: on first launch (no cooldown, no Island activity, no existing item) the video card plays, holds the last frame, then leaves; a tap opens Insula's Settings page and removes it; a notification arriving during the observation window yields the Hello (`OITICancelStartupHello`); the five-minute cooldown suppresses a repeat;
+- Apple Mode: notifications and the Hello stay off (the feature flags are forced off in `preferencesChanged`, so the queue presents nothing);
+- safe mode / loop guard: unchanged (phase 2 adds no launch-path code).
+
+**Device check (the acceptance).** With notifications on: send a few real notices (single, then a burst for the stack), exercise tap/swipe with Dismiss When Tapped on and off, start a download during a notice to confirm the sparing rule; restart to see the Hello (and confirm a notice during its window yields it). Confirm Apple Mode silences both. Record the result in `OVERVIEW.md`. The phase does not ship until this passes on the phone.
+
+**Size and risk.** Two one-line call-site changes plus two thin queue methods. The risk is not the volume but the same behavioural-equivalence question as phase 1 — which is why this is written up for a device test, not shipped unattended. The offline check (`tools/offline_check.sh`) can catch a compile/link-closure error but **not** a linkage mismatch (the phase 1 lesson) — and phase 2 adds no new cross-file call that the `.xm` queue does not already make, so that class of error does not apply here.

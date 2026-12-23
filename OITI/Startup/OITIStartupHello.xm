@@ -9,6 +9,7 @@
 #import "Shared/OITIShared.h"
 #import "Startup/OITIStartup.h"
 #import "IslandNotifications/OITIIslandNotifications.h"
+#import "IslandContent/OITIContentQueue.h"
 
 static NSString * const kOITIStartupHelloLastPlayedKey = @"IslandStartupHelloLastPlayedAt";
 static NSString * const kOITIStartupHelloVideoPath = @"/var/jb/Library/Application Support/OITI/StartupHello.mp4";
@@ -161,7 +162,9 @@ void OITIRunStartupHello(void) {
         // Persist only after the Island element was registered, so a failed presentation does not consume the cooldown.
         NSDictionary *info = @{ @"bundleID": @"com.apple.Preferences", @"appName": @"Insula",
                                 @"title": @"Hello", @"subtitle": @"", @"message": @"Startup animation" };
-        BOOL shown = OITIPresentNoticeElement(info, @"startup-hello");
+        // Phase 2 (DESIGN-Island-Content.md section 14): presented through the content queue, which forwards to
+        // OITIPresentNoticeElement(info, @"startup-hello") -- the same call this used to make directly.
+        BOOL shown = [[OITIContentQueue sharedQueue] enqueueHelloWithInfo:info];
         sStartupHelloObservationWindowOpen = NO;
         if (shown) {
             [sOITIPreferences setObject:@(now) forKey:kOITIStartupHelloLastPlayedKey];

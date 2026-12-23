@@ -86,7 +86,7 @@ Preparation, before any code of the mechanism:
 Phases, each shippable on its own:
 
 1. The internal provider mechanism, with Download Progress moved onto it and no change in look or behaviour. **Done and device-verified 22 Dec 2026** (build `OITI-exp-2026-12-22-b`, commit `16808bf`: the content-item/queue mechanism in `OITI/IslandContent/`, Download Progress moved onto it; the owner confirmed the bar behaved exactly as before and the device log shows a test download running the full lifecycle — present → update → finish/cancel → dismiss — through the queue with zero exceptions or guard-caught errors; see `OVERVIEW.md`).
-2. Notifications and the hello animation moved over, again unchanged.
+2. Notifications and the hello animation moved over, again unchanged. **Code written 22 Dec 2026** (build tag `OITI-exp-2026-12-22-c`; the notification and Hello presentation routed through the content queue via two new thin forwards, `enqueueNotificationWithInfo:` / `enqueueHelloWithInfo:`; `tools/offline_check.sh` green; plan in `DESIGN-Island-Content.md` section 14). **Not yet CI-built or device-tested** — needs the owner's phone to confirm the stack, cards, taps, swipes, timeouts, the Hello video and its yield-to-charging are unchanged.
 3. The queue: Insula's events slotted in beside Apple's by the rules above, plus priority and interruption rules for Insula's own content. The first user-visible change.
 4. Context awareness rules on top of the queue, the AirPods rule first (the order is Claude's proposal from the dependency: the AirPods rule needs the queue to drop Apple's indicator; the owner decides).
 

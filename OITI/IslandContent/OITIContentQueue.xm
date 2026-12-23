@@ -1,6 +1,8 @@
-// OITIContentQueue.xm -- see the header. Phase 1 is a facade: every method forwards to the notification
-// presenter's existing, device-proven path, so moving the download onto the queue changes no behaviour. The
-// value is the seam: phase 2 routes the other features through here, and phase 3 adds the drop rules on top.
+// OITIContentQueue.xm -- see the header. The queue is a facade: every method forwards to the notification
+// presenter's existing, device-proven path, so moving a feature onto the queue changes no behaviour. Phase 1
+// routed the Detailed download; phase 2 (DESIGN-Island-Content.md section 14) routes the notification and the
+// Hello the same way, making the queue the single presentation entry point for all three. Phase 3 adds the
+// drop rules (filter / invalidate) on top.
 //
 // This file is .xm (Objective-C++) on purpose, NOT .m: it calls OITIPresentNoticeElement and
 // OITIRemoveNoticeItem, which are defined in OITINoticePresenter.xm and so have C++ linkage (mangled
@@ -40,6 +42,20 @@
     // including the reason strings, so OITIDownloadItemRemoved's own-vs-external handling is unchanged.
     NSMutableDictionary *item = sDownloadItem;
     if (item) OITIRemoveNoticeItem(item, reason);
+}
+
+- (BOOL)enqueueNotificationWithInfo:(NSDictionary<NSString *, NSString *> *)info
+{
+    // Phase 2: a thin forward, the same reason string OITIHandleBannerRequest used to pass directly, so every
+    // branch inside the presenter (stack, timeout, tap/swipe, the download-sparing eviction rule) runs as before.
+    return OITIPresentNoticeElement(info, @"notification");
+}
+
+- (BOOL)enqueueHelloWithInfo:(NSDictionary<NSString *, NSString *> *)info
+{
+    // Phase 2: a thin forward with the unchanged "startup-hello" reason, so the Hello's video card, its timeout
+    // and its tap-to-Settings action are built exactly as they were when OITIStartupHello.xm called directly.
+    return OITIPresentNoticeElement(info, @"startup-hello");
 }
 
 - (nullable OITIContentItem *)downloadItem

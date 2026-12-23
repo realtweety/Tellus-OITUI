@@ -9,6 +9,7 @@
 #import "IslandNotifications/OITIIslandNotifications.h"
 #import "Diagnostics/OITIDiagnostics.h"
 #import "DownloadProgress/OITIDownloadProgress.h"
+#import "IslandContent/OITIContentQueue.h"
 
 // Apple's SAUISystemApertureManager instances. sRegisteringManager is the one that last registered an element (the
 // manager for the Island content scene); sSeenManager is the first one that answered orderedElementViewControllers.
@@ -513,7 +514,9 @@ void OITIHandleBannerRequest(id destination, id request) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!islandNotificationsEnabled) return;   // the setting may have been turned off before this queued block ran
         sPendingNoticeRequest = requestRef;
-        BOOL shown = OITIPresentNoticeElement(info, @"notification");
+        // Phase 2 (DESIGN-Island-Content.md section 14): presented through the content queue, which forwards to
+        // OITIPresentNoticeElement(info, @"notification") -- the same call this used to make directly.
+        BOOL shown = [[OITIContentQueue sharedQueue] enqueueNotificationWithInfo:info];
         sPendingNoticeRequest = nil;
         // Only fade the stock banner when our element really went up, so a failure never swallows a notification.
         if (shown && islandNotificationsHideBanner) OITIBeginBannerHide(weakDestination);
