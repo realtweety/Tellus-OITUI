@@ -117,6 +117,10 @@ void preferencesChanged(void) {
     islandNotificationsEnabled = [sOITIPreferences boolForKey:@"islandNotificationsEnabled" default:NO];
     islandNotificationsHideBanner = [sOITIPreferences boolForKey:@"islandNotificationsHideBanner" default:NO];
     islandQueuingEnabled = [sOITIPreferences boolForKey:@"islandQueuingEnabled" default:NO];
+    // Phase 4: the music app the user chose for the AirPods prompt. A stored choice, not a customisation
+    // toggle, so Apple Mode does not clear it -- Rule 2 is gated by islandQueuingEnabled (forced off in Apple
+    // Mode), so the prompt stays off there while the choice is preserved for when it is turned back on.
+    islandMusicAppBundleID = [sOITIPreferences stringForKey:@"IslandMusicAppBundleID" default:@""] ?: @"";
     sIslandNotificationStackEnabled = [sOITIPreferences boolForKey:@"islandNotificationStackEnabled" default:YES];
     sNotificationHapticEnabled = [sOITIPreferences boolForKey:@"NotificationHaptic" default:NO];
     sIslandNotificationTapDismisses = [sOITIPreferences boolForKey:@"NotificationTapDismisses" default:NO];

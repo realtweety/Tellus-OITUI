@@ -56,6 +56,7 @@ BOOL sExtrasDoubleTapOpensTellus;      // Tellus > Extras > Double Tap Opens Tel
 BOOL sIslandNotificationTapDismisses;   // OITI > Notifications > Dismiss When Tapped, key NotificationTapDismisses (default NO); forced off by Apple Mode
 BOOL islandStartupHelloEnabled;        // OITI > Startup Animation (default NO)
 BOOL islandQueuingEnabled;             // Insula > Insula Queuing System: the Island content drop rules (default NO); forced off by Apple Mode
+NSString *islandMusicAppBundleID;      // phase 4: the music app the user chose for the AirPods prompt (key IslandMusicAppBundleID); empty = none chosen
 CGFloat sIslandNoticeDuration = 4.0;   // seconds, key IslandNotificationsDuration, clamped 1 - 15
 
 
