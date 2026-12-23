@@ -1,6 +1,12 @@
-// OITIContentQueue.m -- see the header. Phase 1 is a facade: every method forwards to the notification
+// OITIContentQueue.xm -- see the header. Phase 1 is a facade: every method forwards to the notification
 // presenter's existing, device-proven path, so moving the download onto the queue changes no behaviour. The
 // value is the seam: phase 2 routes the other features through here, and phase 3 adds the drop rules on top.
+//
+// This file is .xm (Objective-C++) on purpose, NOT .m: it calls OITIPresentNoticeElement and
+// OITIRemoveNoticeItem, which are defined in OITINoticePresenter.xm and so have C++ linkage (mangled
+// symbols). A .m file (C linkage) referencing them looks for the unmangled _OITIPresentNoticeElement and
+// fails to link ("Undefined symbols") -- exactly what the 2026-12-22 CI build hit. Objective-C++ mangles
+// the references to match, the same way OITIDownloadTracker.xm calls them. Do not rename this to .m.
 
 #import "IslandContent/OITIContentQueue.h"
 
