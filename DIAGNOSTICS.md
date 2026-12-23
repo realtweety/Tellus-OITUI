@@ -302,6 +302,10 @@ Island content research, round 2 (3 Dec 2026, build `OITI-exp-2026-12-03-a`; sam
 
 0.3.5 build tags: `OITI-0.3.5` (the release; the DEBUG build of the same commit has the same tag, tell them apart with `dpkg -s com.wilburt.oiti | grep Version`: the DEBUG version ends in `+debug`) and `OITIPrefs-0.3.5`.
 
+### Insula Queuing System (RULES, phase 3, build `OITI-exp-2026-12-23-a`)
+
+The Island content queue's drop rules (`OITI/IslandContent/OITIContentRules.xm`; DESIGN-Island-Content.md section 15). Tag `RULES`, logged at **level 1** (Detailed), and **only while the `islandQueuingEnabled` setting is on** (Settings > Insula > Insula Queuing System > Use the Queuing System; off by default, off in Apple Mode) — with the setting off the tracking hook is not installed and nothing is logged. Phase 3 ships Rule 1 (charging) live; Rule 2 (AirPods) is inert until phase 4. Lines: `registerElement: tracking hook installed (Insula queuing system)` once at launch when the setting is on (or `registerElement: tracking hook NOT installed: method=<n> encoding=<..>` when the method's shape is not the expected `@24@0:8@16`); when a real Island notification is about to present and a charging element is registered, `dropForGood(charging): ending the registration on the next turn of the main queue` followed by `dropForGood(charging): the call returned` (or `the call raised <name>`, or `skipped, the registration is gone or has no invalidateWithReason:layoutModeChangeReason:`). The drop is `-[SAUIElementAssertion invalidateWithReason:@"OITI" layoutModeChangeReason:0]` — the mechanism round 2 proved returns cleanly and that Apple does not re-register while the charger stays connected. No per-registration logging (unlike the research `CONTENT` tag): the tracker records Apple's elements silently and only logs when a rule actually fires.
+
 ### Tellus app: updater, download and install (0.4.0)
 
 Tellus has no log file of its own. What it knows is on screen, and the helper's output is kept in the row's **Details** while the screen is open (it is copyable). Read it with this table:
