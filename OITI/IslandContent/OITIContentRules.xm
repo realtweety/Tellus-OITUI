@@ -54,8 +54,11 @@ static BOOL OITIContentRulesIsCharging(NSDictionary *info)
 }
 
 // Rule 2 -- AirPods (inert until phase 4). The AirPods element carries the generic identifier
-// systemApertureElementIdentifierUnknown, so only its client identifies it (LEARNINGS.md).
-static BOOL OITIContentRulesIsAirPods(NSDictionary *info)
+// systemApertureElementIdentifierUnknown, so only its client identifies it (LEARNINGS.md). __unused: the
+// matcher is reserved for phase 4 (its trigger, the AirPods registration plus a configured connection prompt,
+// is not wired in phase 3); the Theos build runs with -Wall -Werror, so an unused static function must be
+// marked or the build fails (this is exactly what broke the first phase 3 CI run).
+__unused static BOOL OITIContentRulesIsAirPods(NSDictionary *info)
 {
     return [info[@"client"] isEqualToString:@"com.apple.BluetoothUIService"];
 }
