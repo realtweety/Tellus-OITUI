@@ -119,9 +119,19 @@ static void OITIContentRulesAirPodsRegistered(id assertion)
         if (!islandQueuingEnabled) return;   // the master switch (off by default, forced off in Apple Mode)
         if (sSafeModeActive) return;         // belt and braces; safe mode installs no hooks, so this is inert anyway
         NSString *bundleID = islandMusicAppBundleID;
-        if (!bundleID.length) return;        // no music app chosen: stock behaviour -- no prompt, no suppression
+        if (!bundleID.length) {
+            // No music app chosen: stock behaviour. Logged (level 1) so a device check can see the rule saw the
+            // AirPods element and stayed inert on purpose, rather than guessing whether it fired at all.
+            [sLog logLevel:1 tag:@"RULES" format:@"Rule 2 (AirPods): the element registered but no music app is chosen; leaving the stock indicator"];
+            return;
+        }
         NSBundle *app = [NSBundle bundleWithIdentifier:bundleID];
-        if (!app) return;                    // the chosen app is no longer installed: stock behaviour
+        if (!app) {
+            // The chosen app is no longer installed (or cannot be resolved -- e.g. a sideloaded app NSBundle does
+            // not see): stock behaviour. This line is the diagnostic for "I picked Muriel but nothing happened".
+            [sLog logLevel:1 tag:@"RULES" format:@"Rule 2 (AirPods): %@ is chosen but NSBundle does not resolve it as installed; leaving the stock indicator", bundleID];
+            return;
+        }
         NSString *appName = [app objectForInfoDictionaryKey:@"CFBundleDisplayName"];
         if (![appName isKindOfClass:[NSString class]] || ![(NSString *)appName length]) {
             appName = [app objectForInfoDictionaryKey:@"CFBundleName"];
