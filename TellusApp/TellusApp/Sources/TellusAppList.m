@@ -14,18 +14,11 @@
         _bundleIdentifier = [bundleIdentifier copy];
         NSString *name = [displayName copy];
         _displayName = name.length ? name : [bundleIdentifier copy];   // never show an empty row
-        _icon = icon;
+        _icon = icon;   // nil for now -- see the threading note above TellusInstalledApps; icons are a main-thread follow-up
     }
     return self;
 }
 
-@end
-
-// Apple's private UIImage accessor for an installed app's icon, given only its bundle id. Declared here so
-// the compiler knows the selector; the call site guards it with respondsToSelector: because it is not present
-// in every process. The Insula tweak uses the same method in SpringBoard.
-@interface UIImage (TellusAppListIcon)
-+ (UIImage *)_applicationIconImageForBundleIdentifier:(NSString *)bundleIdentifier format:(int)format scale:(CGFloat)scale;
 @end
 
 // Read a zero-argument string getter safely: only when the object answers it and it returns a string.
@@ -36,26 +29,6 @@ static NSString *TellusAppString(id object, NSString *name)
     if (![object respondsToSelector:selector]) return nil;
     id value = ((id (*)(id, SEL))objc_msgSend)(object, selector);
     return [value isKindOfClass:[NSString class]] ? value : nil;
-}
-
-// Read a zero-argument UIImage getter safely.
-static UIImage *TellusAppImage(id object, NSString *name)
-{
-    if (!object) return nil;
-    SEL selector = NSSelectorFromString(name);
-    if (![object respondsToSelector:selector]) return nil;
-    id value = ((id (*)(id, SEL))objc_msgSend)(object, selector);
-    return [value isKindOfClass:[UIImage class]] ? value : nil;
-}
-
-// An app's icon from its bundle id alone, via Apple's private UIImage accessor. nil when the accessor is
-// not available in this process.
-static UIImage *TellusAppIconForBundleID(NSString *bundleID)
-{
-    if (bundleID.length && [UIImage respondsToSelector:@selector(_applicationIconImageForBundleIdentifier:format:scale:)]) {
-        return [UIImage _applicationIconImageForBundleIdentifier:bundleID format:0 scale:[UIScreen mainScreen].scale];
-    }
-    return nil;
 }
 
 // An app's display name: the proxy object's name getter if it has one, else the installed bundle's
@@ -77,6 +50,15 @@ static NSString *TellusAppDisplayName(id app, NSString *bundleID)
     return nil;
 }
 
+// Every installed app, sorted by display name.
+//
+// THREADING: the music-app picker calls this OFF the main thread (it can take a moment), so this must touch
+// nothing that is main-thread-only. Launch Services (LSApplicationWorkspace) and Foundation (NSBundle) are
+// thread-safe and used here; UIKit is NOT. That is why this enumerates bundle ids and names only and does not
+// load app icons: icons come from UIKit ([UIScreen mainScreen].scale and the private
+// [UIImage _applicationIconImageForBundleIdentifier:...]), and calling UIKit off the main thread corrupts the
+// heap -- which crashed Tellus with objc_retain on a freed object the moment SwiftUI rendered the list.
+// TellusAppInfo.icon stays nil until icons are loaded on the main thread (a deliberate follow-up).
 NSArray<TellusAppInfo *> *TellusInstalledApps(void)
 {
     Class workspaceClass = NSClassFromString(@"LSApplicationWorkspace");
@@ -101,7 +83,6 @@ NSArray<TellusAppInfo *> *TellusInstalledApps(void)
     for (id app in apps) {
         NSString *bundleID = nil;
         NSString *name = nil;
-        UIImage *icon = nil;
         if ([app isKindOfClass:[NSString class]]) {
             bundleID = app;                       // the collection handed us bundle ids directly
         } else {
@@ -110,11 +91,9 @@ NSArray<TellusAppInfo *> *TellusInstalledApps(void)
                 if (bundleID.length) break;
             }
             name = TellusAppDisplayName(app, bundleID);
-            icon = TellusAppImage(app, @"iconImage") ?: TellusAppImage(app, @"icon");
         }
         if (!bundleID.length) continue;           // no bundle id: nothing to store or launch, skip it
-        if (!icon) icon = TellusAppIconForBundleID(bundleID);
-        [result addObject:[[TellusAppInfo alloc] initWithBundleIdentifier:bundleID displayName:(name ?: bundleID) icon:icon]];
+        [result addObject:[[TellusAppInfo alloc] initWithBundleIdentifier:bundleID displayName:(name ?: bundleID) icon:nil]];
     }
     [result sortUsingComparator:^NSComparisonResult(TellusAppInfo *a, TellusAppInfo *b) {
         return [a.displayName localizedCaseInsensitiveCompare:b.displayName];
