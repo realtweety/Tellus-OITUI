@@ -191,6 +191,7 @@ BOOL OITIPresentNoticeElement(NSDictionary<NSString *, NSString *> *info, NSStri
     if (!sIslandNoticeItems) sIslandNoticeItems = [NSMutableArray array];
     BOOL startupHello = [reason isEqualToString:@"startup-hello"];
     BOOL downloadProgress = [reason isEqualToString:@"download-progress"];
+    BOOL airpodPrompt = [reason isEqualToString:@"airpod-prompt"];   // phase 4: the AirPods "open music app?" prompt (notice-style)
     NSInteger style = (startupHello || downloadProgress) ? 2 : OITINoticeStyle();
     if (!sIslandNotificationStackEnabled && sIslandNoticeItems.count) {
         NSArray<NSDictionary *> *previousItems = [sIslandNoticeItems copy];
@@ -270,6 +271,7 @@ BOOL OITIPresentNoticeElement(NSDictionary<NSString *, NSString *> *info, NSStri
         item[@"primaryProvider"] = primaryProvider; item[@"secondaryProvider"] = secondaryProvider;
         item[@"trailingProvider"] = trailingProvider; item[@"provider"] = provider; item[@"element"] = element; item[@"manager"] = registrar;
         item[@"postedAt"] = @(CFAbsoluteTimeGetCurrent());   // for the "how long ago" of a stack card
+        if (airpodPrompt) item[@"airpodPrompt"] = @YES;   // phase 4: so the tap below opens the chosen music app instead of a banner
         if (sPendingNoticeRequest) item[@"request"] = sPendingNoticeRequest;
         if (startupHello) {
             item[@"startupHello"] = @YES;
@@ -402,7 +404,16 @@ BOOL OITIPresentNoticeElement(NSDictionary<NSString *, NSString *> *info, NSStri
                     dispatch_async(dispatch_get_main_queue(), ^{ OITIRemoveNoticeItem(item, @"tap"); });
                 };
             }
-            if (!item[@"startupHello"] && !item[@"download"]) {
+            if (item[@"airpodPrompt"]) {
+                // Phase 4: a tap on the AirPods prompt opens the chosen music app and removes the prompt -- the same
+                // shape as the Hello's tap. noticeBundleID is the music app's bundle id (info[@"bundleID"]).
+                NSString *promptBundleID = noticeBundleID;
+                actions.tapAction = ^{
+                    OITIOpenApp(promptBundleID);
+                    dispatch_async(dispatch_get_main_queue(), ^{ OITIRemoveNoticeItem(item, @"tap"); });
+                };
+            }
+            if (!item[@"startupHello"] && !item[@"download"] && !item[@"airpodPrompt"]) {
                 actions.tapDismiss = ^{
                     OITIRemoveNoticeItem(item, @"tap");
                 };

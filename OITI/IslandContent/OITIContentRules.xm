@@ -16,8 +16,9 @@
 #import <objc/runtime.h>
 
 #import "IslandContent/OITIContentRules.h"
+#import "IslandContent/OITIContentQueue.h"       // phase 4: the AirPods prompt is presented through the queue
 
-#import "Shared/OITIShared.h"                    // sLog, OITIKVCObject, islandQueuingEnabled, sSafeModeActive
+#import "Shared/OITIShared.h"                    // sLog, OITIKVCObject, islandQueuingEnabled, sSafeModeActive, islandMusicAppBundleID
 #import "IslandNotifications/OITIIslandNotifications.h"   // OITIIsOurElement
 
 // Apple's element registrations we might drop, keyed WEAKLY by the assertion (what registerElement: returned)
@@ -53,12 +54,11 @@ static BOOL OITIContentRulesIsCharging(NSDictionary *info)
     return [info[@"identifier"] isEqualToString:@"SBChargingSystemApertureElementProvider"];
 }
 
-// Rule 2 -- AirPods (inert until phase 4). The AirPods element carries the generic identifier
-// systemApertureElementIdentifierUnknown, so only its client identifies it (LEARNINGS.md). __unused: the
-// matcher is reserved for phase 4 (its trigger, the AirPods registration plus a configured connection prompt,
-// is not wired in phase 3); the Theos build runs with -Wall -Werror, so an unused static function must be
-// marked or the build fails (this is exactly what broke the first phase 3 CI run).
-__unused static BOOL OITIContentRulesIsAirPods(NSDictionary *info)
+// Rule 2 -- AirPods. The AirPods element carries the generic identifier systemApertureElementIdentifierUnknown,
+// so only its client identifies it (LEARNINGS.md). Phase 4 wires its trigger: OITIContentRulesNoteRegistration
+// runs this matcher on every tracked registration and, on a match, handles the connection on the main thread
+// (OITIContentRulesAirPodsRegistered below).
+static BOOL OITIContentRulesIsAirPods(NSDictionary *info)
 {
     return [info[@"client"] isEqualToString:@"com.apple.BluetoothUIService"];
 }
@@ -105,6 +105,46 @@ static void OITIContentRulesDropForGood(id assertion, NSString *what)
     });
 }
 
+// ---- Rule 2 (AirPods) -- phase 4 (DESIGN-Island-Content.md section 16) -------------------------------------
+//
+// Runs on the main thread (dispatched from the registration hook) when Apple's AirPods element registers. If a
+// music app is chosen AND still installed, present the "open music app?" prompt through the queue and -- only
+// because the prompt actually went up -- drop Apple's indicator so Insula's prompt has the Island. With no app
+// chosen, or the chosen app gone, stay inert and leave the stock indicator alone: the owner's 22 Dec decision is
+// that a prompt which cannot be answered must not eat a system alert. Everything is defensive; a raise is logged,
+// never fatal (the phase-3 pattern).
+static void OITIContentRulesAirPodsRegistered(id assertion)
+{
+    @try {
+        if (!islandQueuingEnabled) return;   // the master switch (off by default, forced off in Apple Mode)
+        if (sSafeModeActive) return;         // belt and braces; safe mode installs no hooks, so this is inert anyway
+        NSString *bundleID = islandMusicAppBundleID;
+        if (!bundleID.length) return;        // no music app chosen: stock behaviour -- no prompt, no suppression
+        NSBundle *app = [NSBundle bundleWithIdentifier:bundleID];
+        if (!app) return;                    // the chosen app is no longer installed: stock behaviour
+        NSString *appName = [app objectForInfoDictionaryKey:@"CFBundleDisplayName"];
+        if (![appName isKindOfClass:[NSString class]] || ![(NSString *)appName length]) {
+            appName = [app objectForInfoDictionaryKey:@"CFBundleName"];
+        }
+        if (![appName isKindOfClass:[NSString class]] || ![(NSString *)appName length]) {
+            appName = [bundleID componentsSeparatedByString:@"."].lastObject ?: bundleID;
+        }
+        NSDictionary *info = @{ @"bundleID": bundleID,
+                                @"appName": appName,
+                                @"title": [NSString stringWithFormat:@"Open %@?", appName] };
+        if (![[OITIContentQueue sharedQueue] enqueuePromptWithInfo:info]) {
+            // The prompt could not go up (no registrar seen yet, the promotion guard tripped, ...), so Apple's
+            // indicator must stay: dropping it now would silently eat a system alert (section 16, question 5).
+            [sLog logLevel:1 tag:@"RULES" format:@"Rule 2 (AirPods): the prompt could not be presented; leaving Apple's indicator up"];
+            return;
+        }
+        [sLog logLevel:1 tag:@"RULES" format:@"Rule 2 (AirPods): %@ is chosen and the prompt is up; dropping Apple's indicator for it", bundleID];
+        OITIContentRulesDropForGood(assertion, @"airpods");
+    } @catch (NSException *exception) {
+        [sLog logLevel:1 tag:@"RULES" format:@"Rule 2 (AirPods): raised %@ (never fatal)", exception.name];
+    }
+}
+
 // ---- The registration tracker -------------------------------------------------------------------------
 
 static void OITIContentRulesNoteRegistration(id element, id assertion)
@@ -122,6 +162,15 @@ static void OITIContentRulesNoteRegistration(id element, id assertion)
         @synchronized (sOITITrackedRegistrations) {
             // Weak key: when Apple releases the assertion (the element is removed) this entry goes with it.
             [sOITITrackedRegistrations setObject:info forKey:assertion];
+        }
+        // Rule 2 (AirPods): if this registration is Apple's AirPods element (matched by client), handle the
+        // connection on the main thread -- the queue and the drop are main-thread -- and the block holds the
+        // assertion strongly until then. Our own elements returned above, so presenting the prompt (which
+        // registers an element of its own) can never re-enter this and fire the rule twice.
+        if (OITIContentRulesIsAirPods(info)) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                OITIContentRulesAirPodsRegistered(assertion);
+            });
         }
     } @catch (NSException *exception) {
         // Tracking must never break a registration (the research code's rule, OITIContentResearch.xm).

@@ -39,6 +39,13 @@ NS_ASSUME_NONNULL_BEGIN
 // (the caller persists the cooldown only then), matching OITIPresentNoticeElement(info, @"startup-hello").
 - (BOOL)enqueueHelloWithInfo:(NSDictionary<NSString *, NSString *> *)info;
 
+// Phase 4: presents the AirPods "open music app?" prompt for `info` (bundleID, appName, title) through the
+// queue -- the same seam the notices use, so it interleaves with them by the queue's policy. Returns YES when
+// the element actually went up, which is what lets the AirPods rule drop Apple's indicator only when the prompt
+// can be shown (DESIGN-Island-Content.md section 16). Unlike enqueueNotificationWithInfo:, this does NOT run the
+// drop rules: Rule 1 is for notices and the prompt is not one, and Rule 1's behaviour must stay exactly as it was.
+- (BOOL)enqueuePromptWithInfo:(NSDictionary<NSString *, NSString *> *)info;
+
 // Ends the Detailed download element that is showing, if any, with `reason` (the same reason strings the
 // tracker has always used, so OITIDownloadItemRemoved's own-vs-external bookkeeping is unchanged). The
 // presenter clears sDownloadItem and runs the removal chain; this only forwards to OITIRemoveNoticeItem.

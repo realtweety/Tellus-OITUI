@@ -63,6 +63,15 @@
     return OITIPresentNoticeElement(info, @"startup-hello");
 }
 
+- (BOOL)enqueuePromptWithInfo:(NSDictionary<NSString *, NSString *> *)info
+{
+    // Phase 4: a thin forward with the "airpod-prompt" reason. The presenter builds it notice-style (the music
+    // app's icon + name + "Open [app]?") and gives its tap the action that opens the chosen app. The YES/NO is
+    // what the AirPods rule uses to decide whether Apple's indicator may be dropped: only when this went up.
+    // The drop rules are deliberately NOT run here -- Rule 1 belongs to notices (see the header).
+    return OITIPresentNoticeElement(info, @"airpod-prompt");
+}
+
 - (nullable OITIContentItem *)downloadItem
 {
     NSMutableDictionary *item = sDownloadItem;
