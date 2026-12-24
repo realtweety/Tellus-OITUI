@@ -36,6 +36,7 @@ Hard-won technical constraints, safe patterns, and workflow lessons from OITUI d
 - **Add a visibility watchdog** that reports why a view is invisible (hidden or alpha on an ancestor, off-screen, no window) and auto-dumps the hierarchy the first few times.
 - **Review state flags for dead code.** The `sPrevious*Enabled` flags in OITS were declared and read but never assigned, so reset-on-disable could never fire.
 - **Full-tree window walks are not free.** A discovery walk across all windows every 10 ticks measured 2–4 ms; prefer targeted discovery from the foreground view.
+- **A crash log names the recursion immediately.** The Settings music-app picker crashed the moment it opened; its `Preferences-….ips` report showed the same `-[OITIMusicAppListController loadView] → -[UIViewController view] → loadView` frames repeating until the stack died inside `malloc`. The cause: `loadView` began with `initWithFrame:self.view.bounds`, and the `view` getter calls `loadViewIfRequired` when the view is still nil, so reading `self.view` re-enters `loadView` forever. Never read `self.view` inside `loadView` — build the view with an explicit frame (`[UIScreen mainScreen].bounds`) and assign `self.view` last. (That picker was later ripped out for the Tellus-only pivot, where SwiftUI has no `loadView`, but the trap is live for any UIKit controller.)
 
 See `DIAGNOSTICS.md` for the OITS tags, trigger file and commands.
 
