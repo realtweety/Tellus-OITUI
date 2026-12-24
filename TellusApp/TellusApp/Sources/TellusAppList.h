@@ -24,8 +24,18 @@ NS_ASSUME_NONNULL_BEGIN
 
 @end
 
-// Every installed app, sorted by display name (case-insensitive). Empty when the workspace is unavailable
-// or nothing can be read. Call this off the main thread -- it can take a moment on a phone with many apps.
+// Every non-system app, sorted by display name (case-insensitive). System apps -- anything whose bundle id
+// starts with com.apple. (Apple's own apps and internal services like AAUIViewService, AirDropUI, ...) -- are
+// filtered out; the com.apple. prefix is reserved, so no third-party or sideloaded app is caught by it. Empty
+// when the workspace is unavailable or nothing can be read. Call this off the main thread -- it can take a
+// moment on a phone with many apps, and it deliberately touches no UIKit.
 NSArray<TellusAppInfo *> *TellusInstalledApps(void);
+
+// One app's icon, via Apple's private UIKit accessor. MAIN-THREAD ONLY: the accessor is UIKit, and UIKit off
+// the main thread corrupts the heap (that crashed the picker before). Returns nil when called off the main
+// thread, when the accessor is unavailable, or when the icon cannot be read. TellusAppInfo.icon is always nil
+// (enumeration runs off the main thread); the picker loads icons through this on the main thread instead.
+// (_Nullable, not bare `nullable`: clang only accepts the latter in property/parameter positions.)
+UIImage * _Nullable TellusAppIcon(NSString *bundleID);
 
 NS_ASSUME_NONNULL_END

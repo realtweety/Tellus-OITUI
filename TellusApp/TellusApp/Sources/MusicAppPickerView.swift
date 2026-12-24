@@ -11,6 +11,7 @@ import UIKit
 struct MusicAppPickerView: View {
     @StateObject private var preferences = PreferenceStore(domain: .insula)
     @State private var installedApps: [TellusAppInfo] = []
+    @State private var appIcons: [String: UIImage] = [:]   // bundle id -> icon, loaded on the main thread (UIKit)
     @State private var isLoadingApps = true
     @State private var searchText = ""
     @State private var selectedBundleID = ""
@@ -71,7 +72,7 @@ struct MusicAppPickerView: View {
                 } else {
                     ForEach(visibleApps, id: \.bundleIdentifier) { app in
                         selectionRow(title: app.displayName,
-                                     icon: app.icon,
+                                     icon: appIcons[app.bundleIdentifier],
                                      isSelected: selectedBundleID == app.bundleIdentifier) {
                             select(bundleID: app.bundleIdentifier)
                         }
@@ -123,7 +124,7 @@ struct MusicAppPickerView: View {
     }
 
     private func icon(forBundleID bundleID: String) -> UIImage? {
-        installedApps.first { $0.bundleIdentifier == bundleID }?.icon
+        appIcons[bundleID]
     }
 
     // MARK: - Actions
@@ -134,13 +135,28 @@ struct MusicAppPickerView: View {
         _ = preferences.write(["IslandMusicAppBundleID": bundleID])
     }
 
-    // Enumerating every app (and their icons) can take a moment, so it runs off the main thread and the
-    // list shows a spinner until it is ready.
+    // Enumerating every app can take a moment, so that runs off the main thread and the list shows a spinner
+    // until it is ready. Icons are the exception: they come from UIKit, which is main-thread only, so they are
+    // loaded on the main thread once the (system-app-filtered) list arrives. Every app in the list plus the
+    // curated three get an icon -- Apple Music is a system app, so it is filtered out of `apps` but still needs
+    // its icon for the curated row.
     private func loadAppsIfNeeded() {
         guard isLoadingApps else { return }
         DispatchQueue.global(qos: .userInitiated).async {
             let apps = TellusInstalledApps()
             DispatchQueue.main.async {
+                var icons: [String: UIImage] = [:]
+                for app in apps {
+                    if let icon = TellusAppIcon(app.bundleIdentifier) {
+                        icons[app.bundleIdentifier] = icon
+                    }
+                }
+                for curated in curatedApps where icons[curated.bundleID] == nil {
+                    if let icon = TellusAppIcon(curated.bundleID) {
+                        icons[curated.bundleID] = icon
+                    }
+                }
+                self.appIcons = icons
                 self.installedApps = apps
                 self.isLoadingApps = false
             }
