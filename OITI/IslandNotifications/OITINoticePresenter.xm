@@ -219,6 +219,15 @@ BOOL OITIPresentNoticeElement(NSDictionary<NSString *, NSString *> *info, NSStri
         }
         UIView *leadingView = nil, *trailingView = nil, *primaryView = nil, *secondaryView = nil;
         OITIBuildNoticeViews(info, &leadingView, &trailingView, &primaryView, &secondaryView);
+        if (airpodPrompt) {
+            // The prompt is a question, not a notice (owner's request, 24 Dec 2026): one bold, centred
+            // line. The notice chrome puts a short copy of the headline in the trailing slot and
+            // Apple's expanded layout keeps that slot visible -- for the prompt that read as
+            // "Open [app]?" twice. Empty the trailing slot and make the headline the card's only text;
+            // the app icon on the left stays (the approved design, and it says which app this is).
+            trailingView = [[UIView alloc] initWithFrame:CGRectZero];
+            primaryView = OITIBuildPromptHeadline(info[@"title"] ?: info[@"appName"] ?: @"");
+        }
         OITIProgressBarView *downloadBar = nil;
         UILabel *downloadDetail = nil;
         if (downloadProgress) {

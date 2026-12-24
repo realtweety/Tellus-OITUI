@@ -120,6 +120,27 @@ void OITIBuildNoticeViews(NSDictionary<NSString *, NSString *> *info, UIView **l
     *secondaryOut = secondaryStack;
 }
 
+// The AirPods prompt's one line (owner's request, 24 Dec 2026): a single bold, centred question
+// ("Open Muriel?"). The notice chrome also puts a short copy of the headline in the trailing slot and
+// Apple's expanded layout keeps that slot visible, which read as the question twice; the presenter
+// empties the trailing slot for the prompt and uses this as the card's only text. The frame is a fixed
+// width so the centring has room to matter -- a label sized to its text would look the same left- or
+// centred -- and Apple places the primary view after the icon slot (the VIEWS diagnostics show where
+// it landed, so a device check can still correct the width).
+UIView *OITIBuildPromptHeadline(NSString *text) {
+    UILabel *label = [[UILabel alloc] init];
+    label.font = [UIFont systemFontOfSize:15 weight:UIFontWeightBold];
+    label.textColor = [UIColor whiteColor];
+    label.textAlignment = NSTextAlignmentCenter;
+    label.numberOfLines = 1;
+    label.lineBreakMode = NSLineBreakByTruncatingTail;
+    label.text = text;
+    label.preferredMaxLayoutWidth = 240;
+    CGSize size = [label sizeThatFits:CGSizeMake(240, CGFLOAT_MAX)];
+    label.frame = CGRectMake(0, 0, 240, ceil(size.height));
+    return label;
+}
+
 // ---- Corner radius adjustment (IslandNotificationsCornerExtra) -------------------------------
 static NSMutableArray<NSDictionary *> *sCornerAdjusted;   // {view, original} for every layer we changed
 
