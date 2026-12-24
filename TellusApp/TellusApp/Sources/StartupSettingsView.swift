@@ -15,14 +15,9 @@ struct StartupSettingsView: View {
                 Text("Plays a Hello animation after a respring, once the phone is unlocked. It plays at most once every five minutes. Turning it on requires a respring; turning it off takes effect immediately.")
             }
 
-            Section {
-                Label(
-                    preferences.synchronizationSucceeded ? "Preferences available" : "Could not synchronize preferences",
-                    systemImage: preferences.synchronizationSucceeded ? "checkmark.circle" : "exclamationmark.circle"
-                )
-            } header: {
-                Text("Preference Connection")
-            }
+            ResetThisPageSection(preferences: preferences, spec: [
+                ("IslandStartupHelloEnabled", false),
+            ])
         }
         .navigationTitle("Startup Animation")
         .navigationBarTitleDisplayMode(.inline)

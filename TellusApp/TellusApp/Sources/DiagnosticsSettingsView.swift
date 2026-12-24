@@ -74,15 +74,6 @@ struct DiagnosticsSettingsView: View {
             }
 
             Section {
-                Label(
-                    preferences.synchronizationSucceeded ? "Preferences available" : "Could not synchronize preferences",
-                    systemImage: preferences.synchronizationSucceeded ? "checkmark.circle" : "exclamationmark.circle"
-                )
-            } header: {
-                Text("Preference Connection")
-            }
-
-            Section {
                 Button("Clear Log Files", role: .destructive) {
                     confirmClearLogs = true
                 }
@@ -92,6 +83,10 @@ struct DiagnosticsSettingsView: View {
             } footer: {
                 Text("Deleting the log files is safe; new log entries start fresh files.")
             }
+
+            ResetThisPageSection(preferences: preferences, spec: [
+                ("DiagnosticsLevel", 0),
+            ])
         }
         .navigationTitle("Diagnostics")
         .navigationBarTitleDisplayMode(.inline)

@@ -102,6 +102,29 @@ final class PreferenceStore: ObservableObject {
         return true
     }
 
+    /// Puts a settings page's keys back to their defaults -- the Tellus half of the Insula
+    /// Settings bundle's "Reset This Page" (`oitiResetPage` in OITIBaseListController.m). A key
+    /// the Settings plists give a default is set back to it; a key without one (the typed
+    /// position fields, the music-app choice) is removed, which is what "not set" means
+    /// everywhere else. Everything is written first and Insula is told once, like every write.
+    @discardableResult
+    func resetPage(_ spec: [(key: String, defaultValue: Any?)]) -> Bool {
+        let domainName = domain.identifier as CFString
+        for entry in spec {
+            if let value = entry.defaultValue {
+                CFPreferencesSetAppValue(entry.key as CFString, value as CFPropertyList, domainName)
+            } else {
+                CFPreferencesSetAppValue(entry.key as CFString, nil, domainName)
+            }
+        }
+        let synchronized = CFPreferencesAppSynchronize(domainName)
+        synchronizationSucceeded = synchronized
+        let reloaded = reload()
+        guard synchronized && reloaded else { return false }
+        post(domain.changedNotification)
+        return true
+    }
+
     /// Matches the Settings sliders: persist a live value at most every 120 ms,
     /// then flush the final value when the user releases the slider.
     func updateSlider(_ value: Double, forKey key: String, finished: Bool = false) {

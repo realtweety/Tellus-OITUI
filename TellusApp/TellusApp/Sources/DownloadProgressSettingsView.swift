@@ -79,14 +79,14 @@ struct DownloadProgressSettingsView: View {
                 Text("A simulated download for previewing the progress display and its limits. Show Download Progress must be on.")
             })
 
-            Section(content: {
-                Label(
-                    preferences.synchronizationSucceeded ? "Preferences available" : "Could not synchronize preferences",
-                    systemImage: preferences.synchronizationSucceeded ? "checkmark.circle" : "exclamationmark.circle"
-                )
-            }, header: {
-                Text("Preference Connection")
-            })
+            ResetThisPageSection(preferences: preferences, spec: [
+                ("DownloadProgressEnabled", false), ("DownloadAppStoreEnabled", false),
+                ("DownloadBrowserEnabled", false), ("DownloadCompletionHaptic", false),
+                ("DownloadProgressStyle", 0), ("DownloadPillWidth", 296.0),
+                ("DownloadPillBottomPadding", 10.0), ("DownloadPillNudgeY", 0.0),
+                ("DownloadIdleAfterMB", 0.0), ("DownloadIdleAfterPercent", 0.0),
+                ("DownloadIdleAfterSeconds", 0.0), ("DownloadTestSizeMB", 800.0),
+            ])
         }
         .navigationTitle("Download Progress")
         .navigationBarTitleDisplayMode(.inline)

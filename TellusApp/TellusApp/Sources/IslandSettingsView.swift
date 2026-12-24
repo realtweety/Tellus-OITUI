@@ -69,14 +69,6 @@ struct IslandSettingsView: View {
                 Text("Experimental. Changing this layout requires a respring. On supported notched iPhones, Automatic is usually the best choice.")
             }
 
-            Section {
-                Label(
-                    preferences.synchronizationSucceeded ? "Preferences available" : "Could not synchronize preferences",
-                    systemImage: preferences.synchronizationSucceeded ? "checkmark.circle" : "exclamationmark.circle"
-                )
-            } header: {
-                Text("Preference Connection")
-            }
         }
         .navigationTitle("Island")
         .navigationBarTitleDisplayMode(.inline)

@@ -58,6 +58,15 @@ struct AppearanceSettingsView: View {
             } footer: {
                 Text("Sets the Island background color. Changes apply immediately when custom color is enabled.")
             }
+
+            // The Settings bundle splits these keys over Color.plist and Scale.plist; this page
+            // shows both, so the reset covers both.
+            ResetThisPageSection(preferences: preferences, spec: [
+                ("transEnabled", false), ("alpha", 1.0), ("colorEnabled", false),
+                ("red", 0.0), ("green", 0.0), ("blue", 0.0),
+                ("MetricsSensorWidthScale", 1.0), ("MetricsSensorHeightScale", 1.0),
+                ("scaleEnabled", false), ("RelativeScaleX", 1.0), ("RelativeScaleY", 1.0),
+            ])
         }
         .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)

@@ -29,14 +29,11 @@ struct ExtrasSettingsView: View {
                 Text("An opinionated queuing system for Apple's Dynamic Island events and Insula's Dynamic Island events. Turning this on or off needs a respring.")
             }
 
-            Section {
-                Label(
-                    preferences.synchronizationSucceeded ? "Preferences available" : "Could not synchronize preferences",
-                    systemImage: preferences.synchronizationSucceeded ? "checkmark.circle" : "exclamationmark.circle"
-                )
-            } header: {
-                Text("Preference Connection")
-            }
+            ResetThisPageSection(preferences: preferences, spec: [
+                ("islandQueuingEnabled", false),      // Root.plist default; the toggle's footer says a respring applies it
+                ("ExtrasDoubleTapOpensTellus", nil),  // no plist default: removing is off, the code's default
+                ("IslandMusicAppBundleID", nil),      // no plist default: removing is None (the picker's empty choice)
+            ])
         }
         .navigationTitle("Extras")
         .navigationBarTitleDisplayMode(.inline)

@@ -62,6 +62,15 @@ struct NotificationSettingsView: View {
             } footer: {
                 Text("Positions are measured in points. The tweak limits the applied position to the screen bounds.")
             }
+
+            ResetThisPageSection(preferences: preferences, spec: [
+                ("islandNotificationsEnabled", false), ("islandNotificationsHideBanner", false),
+                ("islandNotificationStackEnabled", true), ("IslandNotificationsStyle", 2),
+                ("NotificationTapDismisses", false), ("NotificationHaptic", false),
+                ("IslandNotificationsDuration", 4.0), ("IslandNotificationsMessageLines", 2.0),
+                ("IslandNotificationsCornerExtra", 0.0), ("notEnabled", false),
+                ("xNot", nil), ("yNot", nil),   // typed fields: no plist default, so removing is "not set"
+            ])
         }
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.inline)
