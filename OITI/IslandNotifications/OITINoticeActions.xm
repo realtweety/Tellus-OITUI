@@ -133,7 +133,15 @@ static BOOL OITIExecuteStockBannerTap(id request) {
 - (void)handleTap:(UIGestureRecognizer *)recognizer {
     if (self.handled) return;
     self.handled = YES;
-    if (self.tapAction) {
+    if (self.tapActionAtPoint) {
+        // 0.5.0 feature 1: the Detailed download element's tap carries its point (row routing / toggle). The
+        // point-carrying variant is set only for that element, so the paths below are untouched.
+        UIView *fromView = recognizer.view ?: self.host;
+        CGPoint p = CGPointZero;
+        if ([recognizer isKindOfClass:[UITapGestureRecognizer class]]) p = [(UITapGestureRecognizer *)recognizer locationInView:fromView];
+        [sLog logLevel:1 tag:@"ELEMENT" format:@"TAP on the download element seen by %@ at %@", NSStringFromClass([recognizer.view class]), NSStringFromCGPoint(p)];
+        self.tapActionAtPoint(p, fromView);
+    } else if (self.tapAction) {
         // The Hello is not a notification: no stock banner, no request, no default action. Its tap has its own action.
         [sLog logLevel:1 tag:@"ELEMENT" format:@"TAP on the startup animation (%@) seen by %@", self.bundleID, NSStringFromClass([recognizer.view class])];
         self.tapAction();

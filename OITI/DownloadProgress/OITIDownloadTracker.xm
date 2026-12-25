@@ -103,13 +103,24 @@ static NSString *OITIDownloadETAText(double seconds) {
 // layout adds the sensor row above its body. So the Minimal look is drawn by OITI: a black capsule in a window of its
 // own at the top centre, above the Island's window. Touches outside the pill fall through. Its width, height and
 // distance from the top are settings, so the size can be tuned on the phone without a rebuild. Portrait only.
+// Ending rows still held (increment C): a download that ended while others keep running stays a visible
+// Done/Cancelled row for its moment, then leaves. Newest first; pruned by expiry in OITIDownloadRowData.
+static NSMutableArray<NSMutableDictionary *> *sDownloadEndingRows = nil;
+
 // One dictionary per running download for the expanded list (DESIGN-Simultaneous-Downloads.md): the row view is
-// pure presentation, so all of its text is built here. Sorted most-advanced first (the view caps the list). The
-// contract: identifier, bundleID (empty when unknown), titleLine, percentText, detailText, fraction, completed,
-// cancelled -- the last two stay NO until increment C gives ending rows their holds.
-static NSArray<NSDictionary *> *OITIDownloadRowData(void) {
-    if (!sDownloads.count) return @[];
-    NSMutableArray<NSDictionary *> *rows = [NSMutableArray arrayWithCapacity:sDownloads.count];
+// pure presentation, so all of its text is built here. Held ending rows come first, then the running downloads,
+// most-advanced first (the view caps the list). The contract: identifier, bundleID (empty when unknown),
+// titleLine, percentText, detailText, fraction, completed, cancelled, and for held rows expiresAt.
+NSArray<NSDictionary *> *OITIDownloadRowData(void) {
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (sDownloadEndingRows.count) {
+        NSMutableArray<NSMutableDictionary *> *kept = [NSMutableArray arrayWithCapacity:sDownloadEndingRows.count];
+        for (NSMutableDictionary *ghost in sDownloadEndingRows) {
+            if ([ghost[@"expiresAt"] doubleValue] > now) [kept addObject:ghost];
+        }
+        sDownloadEndingRows = kept;
+    }
+    NSMutableArray<NSDictionary *> *live = [NSMutableArray arrayWithCapacity:sDownloads.count];
     for (NSString *identifier in sDownloads) {
         NSDictionary *download = sDownloads[identifier];
         BOOL fractionOnly = [download[@"fractionOnly"] boolValue];
@@ -143,7 +154,7 @@ static NSArray<NSDictionary *> *OITIDownloadRowData(void) {
         NSString *titleLine = appName.length ? [NSString stringWithFormat:@"%@ · %@", appName, title.length ? title : @"Download"]
                                              : (title.length ? title : identifier);
         NSString *bundleID = [download[@"bundleID"] isKindOfClass:[NSString class]] ? download[@"bundleID"] : @"";
-        [rows addObject:@{ @"identifier": identifier,
+        [live addObject:@{ @"identifier": identifier,
                            @"bundleID": bundleID,
                            @"titleLine": titleLine,
                            @"percentText": percentText,
@@ -152,12 +163,32 @@ static NSArray<NSDictionary *> *OITIDownloadRowData(void) {
                            @"completed": @NO,
                            @"cancelled": @NO }];
     }
-    [rows sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+    [live sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
         double fa = [a[@"fraction"] doubleValue], fb = [b[@"fraction"] doubleValue];
         if (fa != fb) return fa > fb ? NSOrderedAscending : NSOrderedDescending;   // most advanced first
         return [a[@"titleLine"] localizedCaseInsensitiveCompare:b[@"titleLine"]];   // stable, alphabetical tie-break
     }];
+    NSMutableArray<NSDictionary *> *rows = [NSMutableArray arrayWithCapacity:sDownloadEndingRows.count + live.count];
+    [rows addObjectsFromArray:sDownloadEndingRows ?: @[]];   // the ending rows lead (the sketch's Done row on top)
+    [rows addObjectsFromArray:live];
     return rows;
+}
+
+NSUInteger OITIDownloadTrackedCount(void) {
+    return sDownloads.count;
+}
+
+// The headline and percentage the collapsed display shows -- the expanded list's header is fed the same pair, so
+// its first painted frame (before the next tick) is already right.
+NSDictionary *OITIDownloadAggregateText(void) {
+    NSDictionary *snapshot = OITIDownloadSnapshot();
+    if (!snapshot) return @{ @"header": @"", @"percent": @"" };
+    BOOL fractionMode = [snapshot[@"fractionMode"] boolValue];
+    double total = [snapshot[@"total"] doubleValue];
+    double fraction = fractionMode ? [snapshot[@"fraction"] doubleValue]
+                                   : (total > 0 ? [snapshot[@"downloaded"] doubleValue] / total : 0.0);
+    NSString *percent = (fractionMode || total > 0) ? [NSString stringWithFormat:@"%d%%", (int)floor(fraction * 100.0 + 0.0001)] : @"…";
+    return @{ @"header": OITIDownloadHeaderText(snapshot) ?: @"", @"percent": percent };
 }
 
 static void OITIDownloadPillSwiped(void);
@@ -581,6 +612,15 @@ static void OITIDownloadUpdateViews(NSDictionary *snapshot, NSInteger ending) {
     }
     if ([trailing isKindOfClass:[UILabel class]]) OITIDownloadSetDetailedCheck(trailing, complete);
     OITIStackCardsDownloadUpdate(header, percent, fraction, ending);   // the same state for the download's card, if a notice has pushed it down
+    // The expanded list (increments B+C): the chevron's visibility, the self-collapse below 2 tracked downloads,
+    // and the rows in step with the aggregate while the list is open.
+    OITIDownloadElementSetExpandable(sDownloads.count >= 2);
+    if (sDownloads.count < 2) {
+        OITIDownloadElementSetExpanded(NO, sDownloads.count);
+    } else {
+        OITIDownloadExpandedView *expanded = OITIDownloadElementExpandedView();
+        if (expanded) [expanded updateWithHeader:header percent:percent rows:OITIDownloadRowData()];
+    }
 }
 
 static void OITIDownloadsEnsureTimer(void);
@@ -815,6 +855,31 @@ static void OITIDownloadEnd(NSString *identifier, NSInteger outcome) {
     [sDownloads removeObjectForKey:identifier];
     [sLog logTag:@"DOWNLOAD" format:@"%@ %@", completed ? @"finished" : (outcome == 2 ? @"cancelled" : @"dropped"), identifier];
     if (outcome != 0 && sDownloadCompletionHapticEnabled) OITIDownloadPlayCompletionHaptic(completed, identifier);   // before the early return below: every ended download counts
+    // The expanded list's ending row (increment C): when other downloads keep running, the ended one stays a
+    // visible row for its moment -- Done for ~3 s (the completion hold below), Cancelled for ~1.6 s (the cancel
+    // hold) -- then leaves. With nothing left running, the ending flow below owns the moment and there is no row.
+    if (outcome != 0 && sDownloads.count) {
+        NSString *appName = download[@"appName"];
+        NSString *title = download[@"title"];
+        double totalBytes = [download[@"total"] doubleValue];
+        BOOL fractionOnly = [download[@"fractionOnly"] boolValue];
+        double rowFraction = fractionOnly ? (completed ? 1.0 : [download[@"fraction"] doubleValue])
+                                          : (totalBytes > 0 ? MIN(1.0, [download[@"downloaded"] doubleValue] / totalBytes) : 0.0);
+        NSMutableDictionary *ghost = [NSMutableDictionary dictionary];
+        ghost[@"identifier"] = identifier;
+        ghost[@"bundleID"] = [download[@"bundleID"] isKindOfClass:[NSString class]] ? download[@"bundleID"] : @"";
+        ghost[@"titleLine"] = appName.length ? [NSString stringWithFormat:@"%@ · %@", appName, title.length ? title : @"Download"]
+                                             : (title.length ? title : identifier);
+        ghost[@"percentText"] = completed ? @"Done" : @"Cancelled";
+        ghost[@"detailText"] = (completed && !fractionOnly && totalBytes > 0) ? OITIDownloadBytesText(totalBytes) : @"";
+        ghost[@"fraction"] = @(rowFraction);
+        ghost[@"completed"] = @(completed);
+        ghost[@"cancelled"] = @(outcome == 2);
+        ghost[@"expiresAt"] = @(CFAbsoluteTimeGetCurrent() + (completed ? 3.0 : 1.6));
+        if (!sDownloadEndingRows) sDownloadEndingRows = [NSMutableArray array];
+        [sDownloadEndingRows insertObject:ghost atIndex:0];   // newest first
+        [sLog logLevel:1 tag:@"DOWNLOAD" format:@"ending row held in the expanded list: %@ (%@)", completed ? @"Done" : @"Cancelled", identifier];
+    }
     OITIDownloadsEnsureTimer();
     if (sDownloads.count) {
         OITIDownloadsRefresh();

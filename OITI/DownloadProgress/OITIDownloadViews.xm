@@ -438,6 +438,10 @@ static UILabel *OITIDownloadListLabel(CGFloat size, UIFontWeight weight, UIColor
         if ([percentText isKindOfClass:[NSString class]] && ![line.percent.text isEqualToString:percentText]) line.percent.text = percentText;
         NSString *detail = row[@"detailText"];
         if ([detail isKindOfClass:[NSString class]] && ![line.detail.text isEqualToString:detail]) line.detail.text = detail;
+        // Ending rows (increment C) colour their right-hand text: Done in the system green, Cancelled in the red.
+        BOOL completed = [row[@"completed"] boolValue];
+        BOOL cancelled = [row[@"cancelled"] boolValue];
+        line.percent.textColor = completed ? OITIDownloadGreen() : (cancelled ? OITIDownloadRed() : [UIColor colorWithWhite:1.0 alpha:0.9]);
     }
     [self setNeedsLayout];
 }
@@ -445,6 +449,16 @@ static UILabel *OITIDownloadListLabel(CGFloat size, UIFontWeight weight, UIColor
 - (CGFloat)heightForWidth:(CGFloat)width {
     return kOITIExpandedTopPadding + kOITIExpandedHeaderHeight + kOITIExpandedGap
          + [self visibleRowSlots] * kOITIRowHeight + kOITIExpandedBottomPadding;
+}
+
+// The element's secondary stack measures through these when the list is swapped in (the pill sizes it the same
+// way), so the height it reports is the height it lays out at.
+- (CGSize)intrinsicContentSize {
+    return CGSizeMake(UIViewNoIntrinsicMetric, [self heightForWidth:260.0]);
+}
+- (CGSize)sizeThatFits:(CGSize)size {
+    CGFloat w = size.width > 0 ? MIN(size.width, 260.0) : 260.0;
+    return CGSizeMake(w, [self heightForWidth:w]);
 }
 
 - (void)layoutSubviews {

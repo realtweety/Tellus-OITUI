@@ -83,6 +83,13 @@ void OITIDownloadItemRemoved(NSDictionary *item, NSString *reason);
 void OITIDownloadUpdateFraction(NSString *identifier, NSString *appName, NSString *title, NSString *bundleID, double fraction, BOOL paused, BOOL installing);
 void OITIDownloadFinish(NSString *identifier, BOOL completed);
 void OITIDownloadDrop(NSString *identifier);
+// The expanded list's data (DESIGN-Simultaneous-Downloads.md): one dictionary per running download -- plus any
+// ending row still held -- most-advanced first; the contract is at OITIDownloadRowData in the tracker.
+// OITIDownloadAggregateText is the headline and percentage the collapsed display shows; OITIDownloadTrackedCount
+// is how many downloads are running (the expansion exists only at 2+).
+NSArray<NSDictionary *> *OITIDownloadRowData(void);
+NSDictionary *OITIDownloadAggregateText(void);
+NSUInteger OITIDownloadTrackedCount(void);
 void OITIFakeDownloadStart(void);
 void OITIFakeDownloadStartMulti(void);   // three test downloads at once (staggered sizes, the third percentage-only) -- the pill's expansion needs 2+
 void OITIFakeDownloadStop(void);

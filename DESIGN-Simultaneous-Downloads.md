@@ -2,6 +2,8 @@
 
 **Status:** **approved by the owner, 24 Dec 2026** -- the approach (option 1 of 3, with the sketch below) and every **[builder]** decision in the Design section. The approach was his choice with the sketch; he then reviewed the flagged builder calls and approved all of them.
 
+**Progress:** increment A (the Minimal pill expands, the multi test trigger) is **built, installed and device-verified by the owner, 24 Dec 2026** (build `OITI-exp-2026-12-24-b`, commit `13e8942`): "it works... PERFECTLY!!! ... no regressions or anything negative." Increments B (the Detailed element expands: the element's tap toggles the list through a point-carrying tap variant set only for the download element, so the proven notification/prompt/Hello tap paths are untouched; the list swaps into the element's secondary slot, so the provider, the registration and the promotion machinery never change; whether Apple's card grows in place is the device check's question, with re-presenting the element as the fallback) and C (ending rows: a download that ends while others run stays a Done/Cancelled row for its hold -- ~3 s / ~1.6 s, the same holds as the collapsed display -- then leaves; the last download's ending flow is unchanged) are **implemented, build `OITI-exp-2026-12-24-c`, awaiting the owner's device check.**
+
 ## Intent and why
 
 The owner's first 0.5.0 feature: the Island must handle several downloads at once **as individuals**, not just as an aggregate. Today N downloads collapse into one aggregate card — the header reads "N downloads" with combined MB, summed speed, mean percentage and the longest ETA — and the individual downloads are invisible; one finishing is a haptic plus a silent re-aggregate unless it was the last one.

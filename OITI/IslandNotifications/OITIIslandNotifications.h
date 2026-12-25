@@ -28,6 +28,7 @@
 @property (nonatomic, copy) void (^dismiss)(void);
 @property (nonatomic, copy) void (^tapAction)(void);    // when set, a tap runs this instead of the notification tap path (the Hello opens Insula's settings)
 @property (nonatomic, copy) void (^tapDismiss)(void);   // set for a notification notice only (nil for the Hello and a download); used when sIslandNotificationTapDismisses is on
+@property (nonatomic, copy) void (^tapActionAtPoint)(CGPoint pointInView, UIView *fromView);   // 0.5.0: the Detailed download element's tap needs the point (row routing / toggle); set only for it, so the proven paths above are untouched
 - (void)handleTap:(UIGestureRecognizer *)recognizer;
 - (void)handleSwipe:(UIGestureRecognizer *)recognizer;
 @end
@@ -107,6 +108,14 @@ void OITIDismissNoticeItem(NSDictionary *item);
 void OITIHandleBannerRequest(id destination, id request);
 NSString *OITIFirstBannerMethodName(Class cls, const char **encodingOut, int *argsOut);
 void OITILogBannerCandidates(Class cls);
+
+// OITINoticePresenter.xm -- the Detailed download element's expansion (DESIGN-Simultaneous-Downloads.md, increment B).
+// The tracker feeds the first three every tick; the element's tap routing calls the last.
+@class OITIDownloadExpandedView;
+OITIDownloadExpandedView *OITIDownloadElementExpandedView(void);   // the open list, or nil when collapsed
+void OITIDownloadElementSetExpandable(BOOL on);                    // the chevron's visibility (2+ downloads tracked)
+void OITIDownloadElementSetExpanded(BOOL on, NSUInteger tracked);  // swap the element's secondary content; a no-op unless it changes
+void OITIDownloadElementHandleTap(CGPoint p, UIView *fromView);    // a row opens its app, anywhere else toggles
 
 // OITINotificationHooks.xm
 void OITIInstallIslandNotificationHooks(void);
