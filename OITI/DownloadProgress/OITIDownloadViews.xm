@@ -400,8 +400,13 @@ static UILabel *OITIDownloadListLabel(CGFloat size, UIFontWeight weight, UIColor
         for (UIView *view in @[_header, _percent, _chevron, _more]) [self addSubview:view];
         _rowLines = [NSMutableArray array];
         _rows = @[];
+        _maxWidth = 260.0;
     }
     return self;
+}
+
+- (CGFloat)effectiveWidth {
+    return _maxWidth > 0 ? _maxWidth : 260.0;
 }
 
 // More than the limit: the 4 most-advanced rows plus the "+N more" line in the fifth slot.
@@ -452,13 +457,35 @@ static UILabel *OITIDownloadListLabel(CGFloat size, UIFontWeight weight, UIColor
 }
 
 // The element's secondary stack measures through these when the list is swapped in (the pill sizes it the same
-// way), so the height it reports is the height it lays out at.
+// way), so the height it reports is the height it lays out at. The width is capped at maxWidth -- the element's
+// host sets it to the width the collapsed content proved, because the element's content area is narrower than
+// the pill's and a too-wide list clips its right-hand column.
 - (CGSize)intrinsicContentSize {
-    return CGSizeMake(UIViewNoIntrinsicMetric, [self heightForWidth:260.0]);
+    return CGSizeMake([self effectiveWidth], [self heightForWidth:[self effectiveWidth]]);
 }
 - (CGSize)sizeThatFits:(CGSize)size {
-    CGFloat w = size.width > 0 ? MIN(size.width, 260.0) : 260.0;
+    CGFloat w = size.width > 0 ? MIN(size.width, [self effectiveWidth]) : [self effectiveWidth];
     return CGSizeMake(w, [self heightForWidth:w]);
+}
+
+// The geometry diagnostic (level 1): where the list and every part of it actually landed, with the row texts, so
+// a remote device check can verify the layout numerically instead of by eye.
+- (NSString *)geometryDescription {
+    NSMutableString *out = [NSMutableString stringWithFormat:@"list bounds=%@ inWindow=%@ maxWidth=%.0f | header frame=%@ inWindow=%@ text='%@' | percent frame=%@ inWindow=%@ text='%@'",
+        NSStringFromCGRect(self.bounds), NSStringFromCGRect([self convertRect:self.bounds toView:nil]), _maxWidth,
+        NSStringFromCGRect(_header.frame), NSStringFromCGRect([_header convertRect:_header.bounds toView:nil]), _header.text,
+        NSStringFromCGRect(_percent.frame), NSStringFromCGRect([_percent convertRect:_percent.bounds toView:nil]), _percent.text];
+    if (!_chevron.hidden) {
+        [out appendFormat:@" | chevron frame=%@ inWindow=%@", NSStringFromCGRect(_chevron.frame), NSStringFromCGRect([_chevron convertRect:_chevron.bounds toView:nil])];
+    }
+    for (UIView *view in self.subviews) {
+        if (![view isKindOfClass:[OITIDownloadRowLine class]]) continue;
+        OITIDownloadRowLine *line = (OITIDownloadRowLine *)view;
+        [out appendFormat:@"\n  row frame=%@ inWindow=%@ title='%@' percent='%@' detail='%@'",
+         NSStringFromCGRect(line.frame), NSStringFromCGRect([line convertRect:line.bounds toView:nil]),
+         line.title.text, line.percent.text, line.detail.text];
+    }
+    return out;
 }
 
 - (void)layoutSubviews {

@@ -54,9 +54,11 @@ static const CGFloat kOITIMinimalHeight = 56.0;          // height it asks for
 // dictionaries (the contract is at OITIDownloadRowData in OITIDownloadTracker.xm) and asks for the height the
 // pill's relayout needs. The pill owns the taps and routes them with bundleIDAtPoint:.
 @interface OITIDownloadExpandedView : UIView
+@property (nonatomic, assign) CGFloat maxWidth;   // the width the content may use; the element's host sets it to the width the collapsed content proved (0 = the 260 default the pill uses)
 - (void)updateWithHeader:(NSString *)header percent:(NSString *)percent rows:(NSArray<NSDictionary *> *)rows;
 - (CGFloat)heightForWidth:(CGFloat)width;   // the height this content needs (the rows are a fixed height; the width is for the future)
 - (NSString *)bundleIDAtPoint:(CGPoint)p;   // the running row under a point in this view's coordinates, else nil
+- (NSString *)geometryDescription;          // the level-1 diagnostic: the list's bounds and every subview's frame and text
 @end
 
 @interface OITIDownloadPill : NSObject

@@ -390,6 +390,11 @@ static void OITIIslandPillRect(CGRect *rectOut, NSString **sourceOut) {
     }
     [sLog logLevel:1 tag:@"DOWNLOAD" format:@"pill %@ (%lu download%@ tracked)", on ? @"expanded" : @"collapsed",
      (unsigned long)sDownloads.count, sDownloads.count == 1 ? @"" : @"s"];
+    if (on && _expandedView) {
+        // Where the list and its rows actually landed (the pill's relayout is synchronous, so this is settled).
+        [sLog logLevel:1 tag:@"DOWNLOAD" format:@"pill geometry: pill %@ list %@ | %@",
+         NSStringFromCGRect(_pill.frame), NSStringFromCGRect(_expandedView.frame), [_expandedView geometryDescription]];
+    }
 }
 
 - (void)updateExpandedWithHeader:(NSString *)header percent:(NSString *)percent {
@@ -612,9 +617,9 @@ static void OITIDownloadUpdateViews(NSDictionary *snapshot, NSInteger ending) {
     }
     if ([trailing isKindOfClass:[UILabel class]]) OITIDownloadSetDetailedCheck(trailing, complete);
     OITIStackCardsDownloadUpdate(header, percent, fraction, ending);   // the same state for the download's card, if a notice has pushed it down
-    // The expanded list (increments B+C): the chevron's visibility, the self-collapse below 2 tracked downloads,
-    // and the rows in step with the aggregate while the list is open.
-    OITIDownloadElementSetExpandable(sDownloads.count >= 2);
+    // The expanded list (increments B+C): the chevron's visibility and place, the self-collapse below 2 tracked
+    // downloads, and the rows in step with the aggregate while the list is open.
+    OITIDownloadElementSetExpandable(sDownloads.count >= 2, header);
     if (sDownloads.count < 2) {
         OITIDownloadElementSetExpanded(NO, sDownloads.count);
     } else {

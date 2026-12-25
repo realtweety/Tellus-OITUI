@@ -512,10 +512,36 @@ OITIDownloadExpandedView *OITIDownloadElementExpandedView(void) {
     return sDownloadElementExpanded;
 }
 
-void OITIDownloadElementSetExpandable(BOOL on) {
+// The level-1 geometry dump: the list's own description plus the frames of the stack, the element host and the
+// card container they all sit in -- the numbers a remote device check needs to verify placement (DIAGNOSTICS.md).
+static void OITIDownloadLogExpandedGeometry(NSDictionary *item, NSString *when) {
+    OITIDownloadExpandedView *list = item[@"downloadExpandedView"];
+    UIView *stack = (UIView *)item[@"secondaryView"];
+    UIView *host = stack.superview;
+    while (host && ![NSStringFromClass([host class]) isEqualToString:@"SAUIElementView"]) host = host.superview;
+    UIView *card = host.superview;
+    while (card && [NSStringFromClass([card class]) rangeOfString:@"ContainerView"].location == NSNotFound) card = card.superview;
+    if ([list isKindOfClass:[OITIDownloadExpandedView class]]) {
+        [sLog logLevel:1 tag:@"DOWNLOAD" format:@"EXPANDED GEOMETRY (%@): %@", when, [list geometryDescription]];
+    }
+    [sLog logLevel:1 tag:@"DOWNLOAD" format:@"EXPANDED GEOMETRY (%@): stack %@ | host %@ | card %@",
+     when, OITIViewDiag(stack), OITIViewDiag(host), OITIViewDiag(card)];
+}
+
+void OITIDownloadElementSetExpandable(BOOL on, NSString *headline) {
     UIImageView *chevron = sDownloadItem[@"downloadChevron"];
     if (![chevron isKindOfClass:[UIImageView class]]) return;
     chevron.hidden = !on;
+    if (!on) return;
+    // Park the chevron just past the headline text: the headline is left-aligned in its fixed-width label, so a
+    // fixed x would run into the percentage on the right or off the card.
+    UILabel *headlineView = (UILabel *)sDownloadItem[@"primaryView"];
+    UIFont *font = headlineView.font ?: [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    NSString *text = headline.length ? headline : (headlineView.text ?: @"");
+    CGFloat textWidth = [text sizeWithAttributes:@{NSFontAttributeName: font}].width;
+    CGFloat w = chevron.superview.bounds.size.width;
+    CGFloat h = chevron.superview.bounds.size.height;
+    chevron.frame = CGRectMake(MAX(0.0, MIN(textWidth + 6.0, w - 15.0)), MAX(0.0, (h - 13.0) / 2.0), 13.0, 13.0);
 }
 
 void OITIDownloadElementSetExpanded(BOOL on, NSUInteger tracked) {
@@ -535,8 +561,12 @@ void OITIDownloadElementSetExpanded(BOOL on, NSUInteger tracked) {
         [list updateWithHeader:aggregate[@"header"] percent:aggregate[@"percent"] rows:OITIDownloadRowData()];
     }
     if (stack) {
+        // The width the collapsed content already proved in this element is the width the list gets: the
+        // element's content area is narrower than the pill's, and a too-wide list clips its right column.
+        CGFloat provedWidth = stack.frame.size.width;
         for (UIView *view in [stack.arrangedSubviews copy]) [stack removeArrangedSubview:view];
         if (on) {
+            if (provedWidth > 0) list.maxWidth = provedWidth;
             [stack addArrangedSubview:list];
         } else {
             if (item[@"downloadBar"]) [stack addArrangedSubview:item[@"downloadBar"]];
@@ -559,6 +589,23 @@ void OITIDownloadElementSetExpanded(BOOL on, NSUInteger tracked) {
     }
     [sLog logLevel:1 tag:@"DOWNLOAD" format:@"detailed element %@ (%lu download%@ tracked)", on ? @"expanded" : @"collapsed",
      (unsigned long)tracked, tracked == 1 ? @"" : @"s"];
+    if (on && [list isKindOfClass:[OITIDownloadExpandedView class]]) {
+        // Where the list and its rows actually landed -- now and once more after Apple's layout settles.
+        OITIDownloadLogExpandedGeometry(item, @"now");
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (sDownloadItem == item && [item[@"downloadExpanded"] boolValue]) OITIDownloadLogExpandedGeometry(item, @"after layout");
+        });
+    }
+}
+
+void OITIDownloadElementDebugToggle(void) {
+    // The dev trigger (touch /tmp/OITIDownloadExpand.trigger): toggle the Detailed element's expanded list
+    // without a tap, so the geometry can be measured remotely.
+    if (!sDownloadItem) {
+        [sLog logLevel:1 tag:@"DOWNLOAD" format:@"debug toggle: no download element is showing"];
+        return;
+    }
+    OITIDownloadElementSetExpanded(![sDownloadItem[@"downloadExpanded"] boolValue], OITIDownloadTrackedCount());
 }
 
 void OITIDownloadElementHandleTap(CGPoint p, UIView *fromView) {

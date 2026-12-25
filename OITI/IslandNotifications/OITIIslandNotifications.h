@@ -110,12 +110,14 @@ NSString *OITIFirstBannerMethodName(Class cls, const char **encodingOut, int *ar
 void OITILogBannerCandidates(Class cls);
 
 // OITINoticePresenter.xm -- the Detailed download element's expansion (DESIGN-Simultaneous-Downloads.md, increment B).
-// The tracker feeds the first three every tick; the element's tap routing calls the last.
+// The tracker feeds the first three every tick; the element's tap routing calls the last; the dev trigger
+// (touch /tmp/OITIDownloadExpand.trigger) calls the toggle.
 @class OITIDownloadExpandedView;
 OITIDownloadExpandedView *OITIDownloadElementExpandedView(void);   // the open list, or nil when collapsed
-void OITIDownloadElementSetExpandable(BOOL on);                    // the chevron's visibility (2+ downloads tracked)
+void OITIDownloadElementSetExpandable(BOOL on, NSString *headline); // the chevron's visibility and place (2+ downloads tracked)
 void OITIDownloadElementSetExpanded(BOOL on, NSUInteger tracked);  // swap the element's secondary content; a no-op unless it changes
 void OITIDownloadElementHandleTap(CGPoint p, UIView *fromView);    // a row opens its app, anywhere else toggles
+void OITIDownloadElementDebugToggle(void);                         // the dev trigger's toggle, no tap needed
 
 // OITINotificationHooks.xm
 void OITIInstallIslandNotificationHooks(void);

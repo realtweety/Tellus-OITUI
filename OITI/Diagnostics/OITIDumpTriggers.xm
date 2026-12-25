@@ -7,6 +7,8 @@
 
 #import "Shared/OITIShared.h"
 #import "Diagnostics/OITIDiagnostics.h"
+#import "DownloadProgress/OITIDownloadProgress.h"
+#import "IslandNotifications/OITIIslandNotifications.h"
 #import <objc/runtime.h>
 #import <mach/mach_time.h>
 #import <string.h>
@@ -14,6 +16,9 @@
 static NSString * const kOITIDumpNotification = @"com.wilburt.oiti/Dump";
 static NSString * const kOITIDumpTriggerPath = @"/tmp/OITIDump.trigger";
 static NSString * const kOITIPoCTriggerPath = @"/tmp/OITIPoC.trigger";
+// 0.5.0 dev tools (DESIGN-Simultaneous-Downloads.md): remote test hooks for the download expansion.
+static NSString * const kOITITestDownloadsTriggerPath = @"/tmp/OITITestDownloads.trigger";
+static NSString * const kOITIDownloadExpandTriggerPath = @"/tmp/OITIDownloadExpand.trigger";
 static NSString * const kOITIInstallDumpNotification = @"com.wilburt.oiti/InstallDump";
 static NSString * const kOITIInstallDumpTriggerPath = @"/tmp/OITIInstallDump.trigger";
 static int64_t sLastInstallTriggerMtimeNs = 0;
@@ -33,6 +38,8 @@ static int64_t OITITriggerFileMtimeNs(void) {
 }
 
 static int64_t sLastPoCTriggerMtimeNs = 0;
+static int64_t sLastTestDownloadsMtimeNs = 0;
+static int64_t sLastDownloadExpandMtimeNs = 0;
 
 // Polls the trigger file once a second, but only while diagnostics are on (DiagnosticsLevel >= 1), so a normal
 // install runs no timer at all. Detects by modification time, never deletes (/tmp is sticky).
@@ -202,6 +209,8 @@ void OITIUpdateDumpTrigger(void) {
         sLastPoCTriggerMtimeNs = OITIFileMtimeNs(kOITIPoCTriggerPath);
         sLastInstallTriggerMtimeNs = OITIFileMtimeNs(kOITIInstallDumpTriggerPath);
         sLastScreenshotProbeMtimeNs = OITIFileMtimeNs(kOITIScreenshotProbeTriggerPath);
+        sLastTestDownloadsMtimeNs = OITIFileMtimeNs(kOITITestDownloadsTriggerPath);
+        sLastDownloadExpandMtimeNs = OITIFileMtimeNs(kOITIDownloadExpandTriggerPath);
         sDumpTriggerTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
         dispatch_source_set_timer(sDumpTriggerTimer,
                                   dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC),
@@ -228,9 +237,20 @@ void OITIUpdateDumpTrigger(void) {
                 sLastScreenshotProbeMtimeNs = shotMtime;
                 OITIRunScreenshotCaptureProbe(@"trigger-file");
             }
+            int64_t testMtime = OITIFileMtimeNs(kOITITestDownloadsTriggerPath);
+            if (testMtime != 0 && testMtime != sLastTestDownloadsMtimeNs) {
+                sLastTestDownloadsMtimeNs = testMtime;
+                OITIFakeDownloadStartMulti();
+            }
+            int64_t expandMtime = OITIFileMtimeNs(kOITIDownloadExpandTriggerPath);
+            if (expandMtime != 0 && expandMtime != sLastDownloadExpandMtimeNs) {
+                sLastDownloadExpandMtimeNs = expandMtime;
+                OITIDownloadElementDebugToggle();
+            }
         });
         dispatch_resume(sDumpTriggerTimer);
         [sLog logLevel:1 tag:@"DUMP" format:@"trigger polling started (touch %@ for a dump, %@ for the hello element, %@ for the install dump)", kOITIDumpTriggerPath, kOITIPoCTriggerPath, kOITIInstallDumpTriggerPath];
+        [sLog logLevel:1 tag:@"DOWNLOAD" format:@"trigger polling started (touch %@ for three test downloads, %@ to toggle the detailed element's expanded list)", kOITITestDownloadsTriggerPath, kOITIDownloadExpandTriggerPath];
     } else if (!wanted && sDumpTriggerTimer) {
         dispatch_source_cancel(sDumpTriggerTimer);
         sDumpTriggerTimer = nil;
