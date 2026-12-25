@@ -54,7 +54,8 @@ static const CGFloat kOITIMinimalHeight = 56.0;          // height it asks for
 // dictionaries (the contract is at OITIDownloadRowData in OITIDownloadTracker.xm) and asks for the height the
 // pill's relayout needs. The pill owns the taps and routes them with bundleIDAtPoint:.
 @interface OITIDownloadExpandedView : UIView
-@property (nonatomic, assign) CGFloat maxWidth;   // the width the content may use; the element's host sets it to the width the collapsed content proved (0 = the 260 default the pill uses)
+@property (nonatomic, assign) CGFloat maxWidth;   // the width the content may use; 0 = the 260 default. The pill sizes the list directly; the element's host measures it through the slot.
+@property (nonatomic, assign) BOOL showsHeader;   // the list's own header ("N downloads", percentage, chevron). YES in the pill (its aggregate content is hidden while expanded); NO in the element, whose chrome -- headline, trailing percentage, chevron -- already says it (the duplication the owner rejected on the AirPods prompt).
 - (void)updateWithHeader:(NSString *)header percent:(NSString *)percent rows:(NSArray<NSDictionary *> *)rows;
 - (CGFloat)heightForWidth:(CGFloat)width;   // the height this content needs (the rows are a fixed height; the width is for the future)
 - (NSString *)bundleIDAtPoint:(CGPoint)p;   // the running row under a point in this view's coordinates, else nil
@@ -95,6 +96,10 @@ NSUInteger OITIDownloadTrackedCount(void);
 void OITIFakeDownloadStart(void);
 void OITIFakeDownloadStartMulti(void);   // three test downloads at once (staggered sizes, the third percentage-only) -- the pill's expansion needs 2+
 void OITIFakeDownloadStop(void);
+// The Detailed element's expansion state (DESIGN-Simultaneous-Downloads.md): toggling RE-PRESENTS the element,
+// because the in-place swap cannot grow Apple's card (measured 25 Dec 2026: a 140 pt list inside a 94 pt card).
+// Expanding needs 2+ tracked downloads; the request is ignored below that, and resets when none are running.
+void OITIDownloadRequestExpansion(BOOL on);
 
 // OITIAppStoreSource.xm
 void OITIAppStoreSourceRefresh(void);

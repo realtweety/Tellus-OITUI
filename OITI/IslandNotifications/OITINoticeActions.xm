@@ -111,12 +111,31 @@ static BOOL OITIExecuteStockBannerTap(id request) {
     return YES;
 }
 
+// locationInView: on the recognizer returned {0, 0} on the device (25 Dec 2026) while the touchesBegan touch
+// carried the true window location -- so capture the touch's own location and let the routing use that.
+@interface OITINoticeTapRecognizer ()
+@property (nonatomic, readwrite) CGPoint capturedLocation;
+@property (nonatomic, weak, readwrite) UIView *capturedView;
+@end
+
 @implementation OITINoticeTapRecognizer
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     UITouch *touch = touches.anyObject;
+    if (touch) {
+        _capturedLocation = [touch locationInView:nil];
+        _capturedView = touch.window;
+    }
     [sLog logLevel:1 tag:@"ELEMENT" format:@"TOUCH began (%@) hit=%@ at %@", self.label, NSStringFromClass([touch.view class]),
      NSStringFromCGPoint([touch locationInView:nil])];
     [super touchesBegan:touches withEvent:event];
+}
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    UITouch *touch = touches.anyObject;
+    if (touch) {
+        _capturedLocation = [touch locationInView:nil];
+        _capturedView = touch.window;
+    }
+    [super touchesEnded:touches withEvent:event];
 }
 @end
 
@@ -135,10 +154,18 @@ static BOOL OITIExecuteStockBannerTap(id request) {
     self.handled = YES;
     if (self.tapActionAtPoint) {
         // 0.5.0 feature 1: the Detailed download element's tap carries its point (row routing / toggle). The
-        // point-carrying variant is set only for that element, so the paths below are untouched.
+        // point-carrying variant is set only for that element, so the paths below are untouched. Prefer the
+        // recognizer's captured touch location -- locationInView: returned {0, 0} on the device.
         UIView *fromView = recognizer.view ?: self.host;
         CGPoint p = CGPointZero;
         if ([recognizer isKindOfClass:[UITapGestureRecognizer class]]) p = [(UITapGestureRecognizer *)recognizer locationInView:fromView];
+        if ([recognizer isKindOfClass:[OITINoticeTapRecognizer class]]) {
+            OITINoticeTapRecognizer *tapRecognizer = (OITINoticeTapRecognizer *)recognizer;
+            if (tapRecognizer.capturedView) {
+                fromView = tapRecognizer.capturedView;
+                p = tapRecognizer.capturedLocation;
+            }
+        }
         [sLog logLevel:1 tag:@"ELEMENT" format:@"TAP on the download element seen by %@ at %@", NSStringFromClass([recognizer.view class]), NSStringFromCGPoint(p)];
         self.tapActionAtPoint(p, fromView);
     } else if (self.tapAction) {

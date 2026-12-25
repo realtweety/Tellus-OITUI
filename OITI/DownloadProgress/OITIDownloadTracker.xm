@@ -39,6 +39,12 @@ static NSUInteger sDownloadCompleteGeneration = 0;
 
 // Defined below, next to the view updates; the pill's tap handler and the refresh path need it.
 static NSString *OITIDownloadHeaderText(NSDictionary *snapshot);
+static void OITIDownloadLogExpandedGeometry(NSDictionary *item, NSString *when);
+
+// The Detailed element's expansion state (DESIGN-Simultaneous-Downloads.md): toggling RE-PRESENTS the element,
+// because the in-place content swap could not grow Apple's card (measured 25 Dec 2026: a 140 pt list inside a
+// 94 pt card, laid out at the card origin). Resets when no download is running.
+static BOOL sDownloadExpandedRequested = NO;
 
 static NSString *OITIDownloadBytesText(double bytes) {
     return [NSByteCountFormatter stringFromByteCount:(long long)MAX(0.0, bytes) countStyle:NSByteCountFormatterCountStyleFile];
@@ -189,6 +195,37 @@ NSDictionary *OITIDownloadAggregateText(void) {
                                    : (total > 0 ? [snapshot[@"downloaded"] doubleValue] / total : 0.0);
     NSString *percent = (fractionMode || total > 0) ? [NSString stringWithFormat:@"%d%%", (int)floor(fraction * 100.0 + 0.0001)] : @"…";
     return @{ @"header": OITIDownloadHeaderText(snapshot) ?: @"", @"percent": percent };
+}
+
+// The Detailed element's expansion, requested from a tap, the dev trigger or the self-collapse: the element is
+// RE-PRESENTED with the requested state (a fresh registration measures and places the taller content -- the
+// proven presentation path), because the in-place swap could not grow Apple's card. Expanding needs 2+ tracked
+// downloads; below that the request is ignored.
+void OITIDownloadRequestExpansion(BOOL on) {
+    if (on == sDownloadExpandedRequested) return;
+    if (on && sDownloads.count < 2) return;   // the expansion exists only while several downloads are tracked
+    sDownloadExpandedRequested = on;
+    if (sDownloadItem) {
+        [[OITIContentQueue sharedQueue] dequeueDownloadWithReason:@"restyle"];   // "restyle" is one of ours: no collapse
+        sDownloadNextPresentAttempt = 0;   // present the new state at once
+    }
+    OITIDownloadsRefresh();
+}
+
+// The level-1 geometry dump: the list's own description plus the frames of the stack, the element host and the
+// card container they all sit in -- the numbers a remote device check needs to verify placement (DIAGNOSTICS.md).
+static void OITIDownloadLogExpandedGeometry(NSDictionary *item, NSString *when) {
+    OITIDownloadExpandedView *list = item[@"downloadExpandedView"];
+    UIView *stack = (UIView *)item[@"secondaryView"];
+    UIView *host = stack.superview;
+    while (host && ![NSStringFromClass([host class]) isEqualToString:@"SAUIElementView"]) host = host.superview;
+    UIView *card = host.superview;
+    while (card && [NSStringFromClass([card class]) rangeOfString:@"ContainerView"].location == NSNotFound) card = card.superview;
+    if ([list isKindOfClass:[OITIDownloadExpandedView class]]) {
+        [sLog logLevel:1 tag:@"DOWNLOAD" format:@"EXPANDED GEOMETRY (%@): %@", when, [list geometryDescription]];
+    }
+    [sLog logLevel:1 tag:@"DOWNLOAD" format:@"EXPANDED GEOMETRY (%@): stack %@ | host %@ | card %@",
+     when, OITIViewDiag(stack), OITIViewDiag(host), OITIViewDiag(card)];
 }
 
 static void OITIDownloadPillSwiped(void);
@@ -617,14 +654,24 @@ static void OITIDownloadUpdateViews(NSDictionary *snapshot, NSInteger ending) {
     }
     if ([trailing isKindOfClass:[UILabel class]]) OITIDownloadSetDetailedCheck(trailing, complete);
     OITIStackCardsDownloadUpdate(header, percent, fraction, ending);   // the same state for the download's card, if a notice has pushed it down
-    // The expanded list (increments B+C): the chevron's visibility and place, the self-collapse below 2 tracked
-    // downloads, and the rows in step with the aggregate while the list is open.
+    // The expanded list (increments B+C): the chevron's visibility and place, the re-presented expansion
+    // state, and the rows in step with the aggregate while the list is open.
     OITIDownloadElementSetExpandable(sDownloads.count >= 2, header);
     if (sDownloads.count < 2) {
-        OITIDownloadElementSetExpanded(NO, sDownloads.count);
+        if (sDownloadExpandedRequested) OITIDownloadRequestExpansion(NO);   // self-collapse below 2
     } else {
         OITIDownloadExpandedView *expanded = OITIDownloadElementExpandedView();
-        if (expanded) [expanded updateWithHeader:header percent:percent rows:OITIDownloadRowData()];
+        if (expanded) {
+            [expanded updateWithHeader:header percent:percent rows:OITIDownloadRowData()];
+            // One geometry dump per expanded presentation: now, and once more after Apple's layout settles.
+            if (sDownloadItem && ![sDownloadItem[@"geometryDumped"] boolValue]) {
+                sDownloadItem[@"geometryDumped"] = @YES;
+                OITIDownloadLogExpandedGeometry(sDownloadItem, @"now");
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    if (sDownloadItem && [sDownloadItem[@"downloadExpanded"] boolValue]) OITIDownloadLogExpandedGeometry(sDownloadItem, @"after layout");
+                });
+            }
+        }
     }
 }
 
@@ -709,7 +756,8 @@ void OITIDownloadsRefresh(void) {
         }
     } else if (!sDownloadCollapsed && now >= sDownloadNextPresentAttempt) {
         NSString *message = OITIDownloadMessageText(snapshot);
-        NSDictionary *info = @{ @"bundleID": snapshot[@"bundleID"], @"appName": snapshot[@"appName"], @"title": snapshot[@"title"], @"message": message };
+        NSMutableDictionary *info = [NSMutableDictionary dictionaryWithDictionary:@{ @"bundleID": snapshot[@"bundleID"], @"appName": snapshot[@"appName"], @"title": snapshot[@"title"], @"message": message }];
+        if (sDownloadExpandedRequested) info[@"expanded"] = @"1";   // the presenter builds the list as the element's content
         if ([[OITIContentQueue sharedQueue] enqueueDownloadWithInfo:info]) {
             [sLog logTag:@"DOWNLOAD" format:@"progress element up for %@", OITIDownloadLogTitle(snapshot[@"bundleID"], snapshot[@"title"])];
         } else {
@@ -890,6 +938,7 @@ static void OITIDownloadEnd(NSString *identifier, NSInteger outcome) {
         OITIDownloadsRefresh();
         return;
     }
+    sDownloadExpandedRequested = NO;   // nothing is running: the next set of downloads starts collapsed
     if (!sDownloadItem && !sDownloadPill) return;
     if (!completed) {
         if (outcome == 2 && finalSnapshot) {

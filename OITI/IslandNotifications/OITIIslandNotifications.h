@@ -16,8 +16,13 @@
 @end
 
 // A tap recognizer that logs where touches land (TOUCH lines), so a tap that never reaches us is visible in the log.
+// It also CAPTURES the touch location itself: locationInView: on the recognizer returned {0, 0} on the device
+// (25 Dec 2026) while the touchesBegan touch had the true window location, and the download element's tap routing
+// needs that location to tell a row tap from a toggle tap.
 @interface OITINoticeTapRecognizer : UITapGestureRecognizer
 @property (nonatomic, copy) NSString *label;
+@property (nonatomic, readonly) CGPoint capturedLocation;   // the last touch's location in its window's coordinates
+@property (nonatomic, weak, readonly, nullable) UIView *capturedView;   // that touch's window
 @end
 
 @interface OITINoticeActions : NSObject <UIGestureRecognizerDelegate>
@@ -110,12 +115,13 @@ NSString *OITIFirstBannerMethodName(Class cls, const char **encodingOut, int *ar
 void OITILogBannerCandidates(Class cls);
 
 // OITINoticePresenter.xm -- the Detailed download element's expansion (DESIGN-Simultaneous-Downloads.md, increment B).
-// The tracker feeds the first three every tick; the element's tap routing calls the last; the dev trigger
-// (touch /tmp/OITIDownloadExpand.trigger) calls the toggle.
+// Toggling RE-PRESENTS the element (the tracker's OITIDownloadRequestExpansion): the device check of 25 Dec 2026
+// showed the in-place content swap cannot grow Apple's card (the list laid out at 140 pt inside a 94 pt card) nor
+// keep the slot placement, while a fresh registration measures and places both -- the proven presentation path.
+// The tracker feeds these every tick; the element's tap routing calls the last.
 @class OITIDownloadExpandedView;
 OITIDownloadExpandedView *OITIDownloadElementExpandedView(void);   // the open list, or nil when collapsed
 void OITIDownloadElementSetExpandable(BOOL on, NSString *headline); // the chevron's visibility and place (2+ downloads tracked)
-void OITIDownloadElementSetExpanded(BOOL on, NSUInteger tracked);  // swap the element's secondary content; a no-op unless it changes
 void OITIDownloadElementHandleTap(CGPoint p, UIView *fromView);    // a row opens its app, anywhere else toggles
 void OITIDownloadElementDebugToggle(void);                         // the dev trigger's toggle, no tap needed
 

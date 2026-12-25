@@ -238,17 +238,32 @@ BOOL OITIPresentNoticeElement(NSDictionary<NSString *, NSString *> *info, NSStri
         OITIProgressBarView *downloadBar = nil;
         UILabel *downloadDetail = nil;
         UIImageView *downloadChevron = nil;   // the expanded list's affordance in the headline (increment B)
+        BOOL downloadExpanded = NO;
         if (downloadProgress) {
-            // The Detailed look: the same icon and headline as a notice; the body is the bar and its text line.
-            // (The Minimal look is not an Apple element at all, see the download pill.)
-            secondaryView = OITIBuildDownloadStack(&downloadBar, &downloadDetail);
+            // The Detailed look: the same icon and headline as a notice; the body is the bar and its text line --
+            // or, when the expansion was requested (info[@"expanded"]), the expanded list IS the body: a fresh
+            // registration measures and places it, which the in-place swap could not (Apple's card did not grow;
+            // measured 25 Dec 2026). (The Minimal look is not an Apple element at all, see the download pill.)
+            downloadExpanded = [info[@"expanded"] boolValue];
+            if (downloadExpanded) {
+                OITIDownloadExpandedView *list = [[OITIDownloadExpandedView alloc] initWithFrame:CGRectZero];
+                list.showsHeader = NO;   // the element's chrome (headline, trailing percentage, chevron) already says it
+                NSDictionary *aggregate = OITIDownloadAggregateText();
+                [list updateWithHeader:aggregate[@"header"] percent:aggregate[@"percent"] rows:OITIDownloadRowData()];
+                list.frame = CGRectMake(0, 0, 260, [list heightForWidth:260]);
+                secondaryView = list;
+                sDownloadElementExpanded = list;
+            } else {
+                secondaryView = OITIBuildDownloadStack(&downloadBar, &downloadDetail);
+                sDownloadElementExpanded = nil;
+            }
             CGRect headlineFrame = primaryView.frame;
             headlineFrame.size.width = 260;   // the headline text changes (name, "2 downloads"), so keep the width fixed
             primaryView.frame = headlineFrame;
             // The chevron of the expanded list (DESIGN-Simultaneous-Downloads.md): hidden until 2+ downloads are
-            // tracked (the tracker shows it every tick), at the right end of the fixed-width headline. A tap on
-            // the element toggles the list; the rows inside open their app.
-            downloadChevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.down"]];
+            // tracked (the tracker shows it every tick). Down when collapsed (a tap expands), up when expanded (a
+            // tap collapses); the tracker parks it just past the headline text.
+            downloadChevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:downloadExpanded ? @"chevron.up" : @"chevron.down"]];
             downloadChevron.tintColor = [UIColor colorWithWhite:1.0 alpha:0.7];
             downloadChevron.contentMode = UIViewContentModeScaleAspectFit;
             downloadChevron.hidden = YES;
@@ -315,6 +330,7 @@ BOOL OITIPresentNoticeElement(NSDictionary<NSString *, NSString *> *info, NSStri
             item[@"downloadBar"] = downloadBar;
             if (downloadDetail) item[@"downloadDetail"] = downloadDetail;
             if (downloadChevron) item[@"downloadChevron"] = downloadChevron;
+            item[@"downloadExpanded"] = @(downloadExpanded);
             item[@"timeoutDuration"] = @(365.0 * 24.0 * 3600.0);   // the download decides when this ends, not the notice timer
             sDownloadItem = item;
             sDownloadShownAt = CFAbsoluteTimeGetCurrent();
@@ -512,22 +528,6 @@ OITIDownloadExpandedView *OITIDownloadElementExpandedView(void) {
     return sDownloadElementExpanded;
 }
 
-// The level-1 geometry dump: the list's own description plus the frames of the stack, the element host and the
-// card container they all sit in -- the numbers a remote device check needs to verify placement (DIAGNOSTICS.md).
-static void OITIDownloadLogExpandedGeometry(NSDictionary *item, NSString *when) {
-    OITIDownloadExpandedView *list = item[@"downloadExpandedView"];
-    UIView *stack = (UIView *)item[@"secondaryView"];
-    UIView *host = stack.superview;
-    while (host && ![NSStringFromClass([host class]) isEqualToString:@"SAUIElementView"]) host = host.superview;
-    UIView *card = host.superview;
-    while (card && [NSStringFromClass([card class]) rangeOfString:@"ContainerView"].location == NSNotFound) card = card.superview;
-    if ([list isKindOfClass:[OITIDownloadExpandedView class]]) {
-        [sLog logLevel:1 tag:@"DOWNLOAD" format:@"EXPANDED GEOMETRY (%@): %@", when, [list geometryDescription]];
-    }
-    [sLog logLevel:1 tag:@"DOWNLOAD" format:@"EXPANDED GEOMETRY (%@): stack %@ | host %@ | card %@",
-     when, OITIViewDiag(stack), OITIViewDiag(host), OITIViewDiag(card)];
-}
-
 void OITIDownloadElementSetExpandable(BOOL on, NSString *headline) {
     UIImageView *chevron = sDownloadItem[@"downloadChevron"];
     if (![chevron isKindOfClass:[UIImageView class]]) return;
@@ -544,60 +544,6 @@ void OITIDownloadElementSetExpandable(BOOL on, NSString *headline) {
     chevron.frame = CGRectMake(MAX(0.0, MIN(textWidth + 6.0, w - 15.0)), MAX(0.0, (h - 13.0) / 2.0), 13.0, 13.0);
 }
 
-void OITIDownloadElementSetExpanded(BOOL on, NSUInteger tracked) {
-    NSMutableDictionary *item = sDownloadItem;
-    if (!item) return;
-    if ([item[@"downloadExpanded"] boolValue] == on) return;
-    if (on && tracked < 2) return;   // the expansion exists only while several downloads are tracked
-    OITINoticeStackView *stack = (OITINoticeStackView *)item[@"secondaryView"];
-    OITIDownloadExpandedView *list = item[@"downloadExpandedView"];
-    if (on && !list) {
-        list = [[OITIDownloadExpandedView alloc] initWithFrame:CGRectZero];
-        item[@"downloadExpandedView"] = list;
-    }
-    if (on) {
-        // Feed it the current data first, so the first painted frame already has the right height.
-        NSDictionary *aggregate = OITIDownloadAggregateText();
-        [list updateWithHeader:aggregate[@"header"] percent:aggregate[@"percent"] rows:OITIDownloadRowData()];
-    }
-    if (stack) {
-        // The width the collapsed content already proved in this element is the width the list gets: the
-        // element's content area is narrower than the pill's, and a too-wide list clips its right column.
-        CGFloat provedWidth = stack.frame.size.width;
-        for (UIView *view in [stack.arrangedSubviews copy]) [stack removeArrangedSubview:view];
-        if (on) {
-            if (provedWidth > 0) list.maxWidth = provedWidth;
-            [stack addArrangedSubview:list];
-        } else {
-            if (item[@"downloadBar"]) [stack addArrangedSubview:item[@"downloadBar"]];
-            if (item[@"downloadDetail"]) [stack addArrangedSubview:item[@"downloadDetail"]];
-        }
-        CGSize size = [stack sizeThatFits:CGSizeMake(260, CGFLOAT_MAX)];
-        stack.frame = CGRectMake(0, 0, MAX(1.0, size.width), MAX(1.0, size.height));
-        [stack invalidateIntrinsicContentSize];
-        [stack setNeedsLayout];
-        // A gentle nudge for Apple's host to re-measure the taller content (the device check confirms it does).
-        UIView *host = stack.superview;
-        while (host && ![NSStringFromClass([host class]) isEqualToString:@"SAUIElementView"]) host = host.superview;
-        [(host ?: stack.superview) setNeedsLayout];
-    }
-    item[@"downloadExpanded"] = @(on);
-    sDownloadElementExpanded = on ? list : nil;
-    UIImageView *chevron = item[@"downloadChevron"];
-    if ([chevron isKindOfClass:[UIImageView class]]) {
-        chevron.image = [UIImage systemImageNamed:on ? @"chevron.up" : @"chevron.down"];
-    }
-    [sLog logLevel:1 tag:@"DOWNLOAD" format:@"detailed element %@ (%lu download%@ tracked)", on ? @"expanded" : @"collapsed",
-     (unsigned long)tracked, tracked == 1 ? @"" : @"s"];
-    if (on && [list isKindOfClass:[OITIDownloadExpandedView class]]) {
-        // Where the list and its rows actually landed -- now and once more after Apple's layout settles.
-        OITIDownloadLogExpandedGeometry(item, @"now");
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (sDownloadItem == item && [item[@"downloadExpanded"] boolValue]) OITIDownloadLogExpandedGeometry(item, @"after layout");
-        });
-    }
-}
-
 void OITIDownloadElementDebugToggle(void) {
     // The dev trigger (touch /tmp/OITIDownloadExpand.trigger): toggle the Detailed element's expanded list
     // without a tap, so the geometry can be measured remotely.
@@ -605,23 +551,25 @@ void OITIDownloadElementDebugToggle(void) {
         [sLog logLevel:1 tag:@"DOWNLOAD" format:@"debug toggle: no download element is showing"];
         return;
     }
-    OITIDownloadElementSetExpanded(![sDownloadItem[@"downloadExpanded"] boolValue], OITIDownloadTrackedCount());
+    OITIDownloadRequestExpansion(![sDownloadItem[@"downloadExpanded"] boolValue]);
 }
 
 void OITIDownloadElementHandleTap(CGPoint p, UIView *fromView) {
     if (!sDownloadItem) return;
-    if ([sDownloadItem[@"downloadExpanded"] boolValue] && sDownloadElementExpanded) {
-        CGPoint inList = [sDownloadElementExpanded convertPoint:p fromView:fromView];
-        NSString *bundleID = [sDownloadElementExpanded bundleIDAtPoint:inList];
+    if ([sDownloadItem[@"downloadExpanded"] boolValue]) {
+        NSString *bundleID = nil;
+        if (sDownloadElementExpanded) {
+            bundleID = [sDownloadElementExpanded bundleIDAtPoint:[sDownloadElementExpanded convertPoint:p fromView:fromView]];
+        }
         if (bundleID.length) {
             [sLog logLevel:1 tag:@"DOWNLOAD" format:@"detailed element: a row was tapped, opening %@", bundleID];
             OITIOpenApp(bundleID);
             return;
         }
-        OITIDownloadElementSetExpanded(NO, OITIDownloadTrackedCount());
+        OITIDownloadRequestExpansion(NO);
         return;
     }
-    OITIDownloadElementSetExpanded(YES, OITIDownloadTrackedCount());
+    OITIDownloadRequestExpansion(YES);   // ignored below 2 tracked downloads
 }
 
 // The developer trigger (touch /tmp/OITIPoC.trigger). Independent of the islandNotificationsEnabled setting because

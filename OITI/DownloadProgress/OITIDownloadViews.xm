@@ -371,8 +371,8 @@ static UILabel *OITIDownloadListLabel(CGFloat size, UIFontWeight weight, UIColor
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat w = self.bounds.size.width;
-    _title.frame = CGRectMake(0, 1, MAX(0, w - 68), 16);
-    _percent.frame = CGRectMake(w - 66, 1, 66, 16);
+    _title.frame = CGRectMake(0, 1, MAX(0, w - 46), 16);
+    _percent.frame = CGRectMake(w - 44, 1, 44, 16);
     _detail.frame = CGRectMake(0, 18, w, 14);
     _separator.frame = CGRectMake(0, kOITIRowHeight - 0.5, w, 0.5);
 }
@@ -401,6 +401,7 @@ static UILabel *OITIDownloadListLabel(CGFloat size, UIFontWeight weight, UIColor
         _rowLines = [NSMutableArray array];
         _rows = @[];
         _maxWidth = 260.0;
+        _showsHeader = YES;
     }
     return self;
 }
@@ -452,7 +453,7 @@ static UILabel *OITIDownloadListLabel(CGFloat size, UIFontWeight weight, UIColor
 }
 
 - (CGFloat)heightForWidth:(CGFloat)width {
-    return kOITIExpandedTopPadding + kOITIExpandedHeaderHeight + kOITIExpandedGap
+    return kOITIExpandedTopPadding + (_showsHeader ? kOITIExpandedHeaderHeight + kOITIExpandedGap : 0)
          + [self visibleRowSlots] * kOITIRowHeight + kOITIExpandedBottomPadding;
 }
 
@@ -492,13 +493,20 @@ static UILabel *OITIDownloadListLabel(CGFloat size, UIFontWeight weight, UIColor
     [super layoutSubviews];
     CGFloat w = self.bounds.size.width;
     CGFloat side = kOITIExpandedSidePadding;
+    // The element's copy hides the header: its chrome (headline, trailing percentage, chevron) already says it,
+    // and repeating it inside the list read as the question twice -- the duplication the owner rejected on the
+    // AirPods prompt. The pill keeps its header (the aggregate content is hidden while the list is open).
+    _header.hidden = !_showsHeader;
+    _percent.hidden = !_showsHeader;
+    _chevron.hidden = !_showsHeader || _chevron.image == nil;
     CGFloat chevronW = _chevron.hidden ? 0.0 : 14.0;
-    _header.frame = CGRectMake(side, kOITIExpandedTopPadding, MAX(0, w - 2 * side - chevronW - 58), kOITIExpandedHeaderHeight);
-    _percent.frame = CGRectMake(w - side - chevronW - 58, kOITIExpandedTopPadding, 58, kOITIExpandedHeaderHeight);
+    CGFloat percentW = 44.0;   // "25%" needs ~26 pt at this size; the column used to waste 58 of a narrow slot
+    _header.frame = CGRectMake(side, kOITIExpandedTopPadding, MAX(0, w - 2 * side - chevronW - percentW), kOITIExpandedHeaderHeight);
+    _percent.frame = CGRectMake(w - side - chevronW - percentW, kOITIExpandedTopPadding, percentW, kOITIExpandedHeaderHeight);
     _chevron.frame = CGRectMake(w - side - 11, kOITIExpandedTopPadding, 11, kOITIExpandedHeaderHeight);
     CGFloat rowX = MAX(4.0, side - 4.0);
     CGFloat rowW = MAX(0, w - 2 * rowX);
-    CGFloat y = kOITIExpandedTopPadding + kOITIExpandedHeaderHeight + kOITIExpandedGap;
+    CGFloat y = kOITIExpandedTopPadding + (_showsHeader ? kOITIExpandedHeaderHeight + kOITIExpandedGap : 0);
     for (OITIDownloadRowLine *line in _rowLines) {
         line.frame = CGRectMake(rowX, y, rowW, kOITIRowHeight);
         y += kOITIRowHeight;
