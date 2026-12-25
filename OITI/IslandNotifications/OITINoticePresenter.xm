@@ -237,6 +237,7 @@ BOOL OITIPresentNoticeElement(NSDictionary<NSString *, NSString *> *info, NSStri
         }
         OITIProgressBarView *downloadBar = nil;
         UILabel *downloadDetail = nil;
+        OITIDownloadExpandedView *downloadList = nil;   // the expanded list as the element's content (the level-1 dump reads it back by name)
         UIImageView *downloadChevron = nil;   // the expanded list's affordance in the headline (increment B)
         BOOL downloadExpanded = NO;
         if (downloadProgress) {
@@ -252,6 +253,7 @@ BOOL OITIPresentNoticeElement(NSDictionary<NSString *, NSString *> *info, NSStri
                 [list updateWithHeader:aggregate[@"header"] percent:aggregate[@"percent"] rows:OITIDownloadRowData()];
                 list.frame = CGRectMake(0, 0, 260, [list heightForWidth:260]);
                 secondaryView = list;
+                downloadList = list;
                 sDownloadElementExpanded = list;
             } else {
                 secondaryView = OITIBuildDownloadStack(&downloadBar, &downloadDetail);
@@ -329,6 +331,7 @@ BOOL OITIPresentNoticeElement(NSDictionary<NSString *, NSString *> *info, NSStri
             item[@"download"] = @YES;
             item[@"downloadBar"] = downloadBar;
             if (downloadDetail) item[@"downloadDetail"] = downloadDetail;
+            if (downloadList) item[@"downloadExpandedView"] = downloadList;   // the dump's list-description line reads this key
             if (downloadChevron) item[@"downloadChevron"] = downloadChevron;
             item[@"downloadExpanded"] = @(downloadExpanded);
             item[@"timeoutDuration"] = @(365.0 * 24.0 * 3600.0);   // the download decides when this ends, not the notice timer
