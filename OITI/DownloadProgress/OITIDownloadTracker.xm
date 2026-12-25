@@ -1049,6 +1049,18 @@ void OITIFakeDownloadStart(void) {
 }
 
 void OITIFakeDownloadStartMulti(void) {
+    if (sFakeDownloads.count) {
+        // Already running: Start brings the list back, the same contract as the single test download. Pressing it
+        // repeatedly must not stack duplicate fake entries -- they share identifiers, and once one duplicate
+        // finished, its sibling would keep reporting the identifier back into the tracker (a "Done" download
+        // reappearing). Stop first for a fresh set.
+        [sLog logTag:@"DOWNLOAD" format:@"test downloads are already running; showing them again"];
+        sDownloadCollapsed = NO;
+        sDownloadNextPresentAttempt = 0;
+        sDownloadDropCount = 0;
+        OITIDownloadsRefresh();
+        return;
+    }
     CGFloat sizeMB = OITIFakeSizeMB();
     // Staggered sizes and speeds: the third finishes first, the second next; the third is percentage-only.
     NSMutableDictionary *first = OITIFakeAdd(@"oiti.test-download-1", @"Test Download 1", sizeMB, 10.0, NO);
