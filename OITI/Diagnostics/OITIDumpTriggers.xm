@@ -214,7 +214,7 @@ void OITIUpdateDumpTrigger(void) {
         sLastScreenshotProbeMtimeNs = OITIFileMtimeNs(kOITIScreenshotProbeTriggerPath);
         sLastTestDownloadsMtimeNs = OITIFileMtimeNs(kOITITestDownloadsTriggerPath);
         sLastDownloadExpandMtimeNs = OITIFileMtimeNs(kOITIDownloadExpandTriggerPath);
-        sLastFocusProbeMtimeNs = OITIFocusProbeMtimeNs(kOITIFocusProbeTriggerPath);
+        sLastFocusProbeMtimeNs = OITIFileMtimeNs(kOITIFocusProbeTriggerPath);
         sDumpTriggerTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
         dispatch_source_set_timer(sDumpTriggerTimer,
                                   dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC),
