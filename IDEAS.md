@@ -29,7 +29,6 @@ Rules for this file:
 ### Island content and Download Progress
 
 - **Candidate: Download Progress round two.** Show bytes downloaded, transfer speed and ETA for browsers once a browser's download source exposes reliable data. The current browser integrations may not provide all of these fields.
-- **Candidate: Several simultaneous downloads.** Show multiple downloads together, potentially as a compact stack.
 - **Candidate: More download sources.** Add a browser or app only where a stable download source can be measured and tested on the device.
 - **Candidate: Browser pause/resume.** Expose pause or resume only for browsers that genuinely support it. Arc was measured as not supporting pause; never show a fake or ineffective control.
 - **Research: Richer App Store Installing/Updating state.** Distinguish installation and update activity more clearly than a percentage alone. An Installing state already exists, so first identify exactly what information is still missing.
@@ -40,17 +39,15 @@ Rules for this file:
 - **Candidate: Notification stack validation and polish.** Before adding more notification behaviour, test the existing stack more broadly: Compact and Wide layouts, real delivery paths, timeouts over longer intervals, real Dynamic Island hardware and other iOS 16 builds, and the card size and position matrix. **Status (30 Nov 2026):** the own-device part ran on the iPhone 8 Plus (`OVERVIEW.md`, "Current state"): real delivery from several apps, Compact, Wide, timeouts of 1 to 15 s and the card geometry. Still open: real Dynamic Island hardware, other iOS 16 builds and other screen widths (they need testers), and the cases the owner chose not to run (lock screen, Do Not Disturb, timer or music during a notice, a burst of four from one app).
 - **Low fit: Per-app notification exclusion list.** Keep selected apps (for example Phone or Timer) on Apple's stock presentation. The app picker and Settings-bundle behaviour are the hard part. The earlier decision was to defer it until someone asks; keep it low priority without real demand.
 - **Candidate: Per-app accent colors.** Consider only after the notification styling model is stable.
-- **Research: Notification history/timeline.** Browse earlier notifications. Raises storage, retention, privacy, clearing and capacity questions.
-- **Research: Notification snoozing.** Defer a notification and bring it back later. Needs research into what iOS notification delivery and scheduling allow reliably.
-- **Research: Focus and Do Not Disturb awareness.** Adapt Island notification behaviour to the current Focus state.
+- **Closed for 0.5.0 (owner, 24 Dec 2026): Notification history/timeline.** Browse earlier notifications. Raises storage, retention, privacy, clearing and capacity questions. Not to return without the owner's request.
+- **Closed for 0.5.0 (owner, 24 Dec 2026): Notification snoozing.** Defer a notification and bring it back later. Not to return without the owner's request.
 - **Dependency: Progress display in notification cards.** A possible use of the content and progress mechanism; not a current priority.
 
 ### Appearance, configuration and interaction
 
-- **Candidate: Presets.** One-tap configurations such as Minimal, Stock-like and Compact.
-- **Candidate: Export/import all settings.** Back up or transfer a configuration as a file. The format needs a schema version, value validation, defaults for missing keys, and rejection of malformed input.
-- **Research: Live Settings preview.** Preview the Island at the selected size and appearance. It must match real behaviour closely enough not to mislead; a decorative approximation is not useful.
-- **Candidate: Hello animation variants or a custom clip.** Keep accessibility, animation cost and failure handling in mind.
+- **Closed for 0.5.0 (owner, 24 Dec 2026): Presets.** One-tap configurations such as Minimal, Stock-like and Compact. Not to return without the owner's request.
+- **Closed for 0.5.0 (owner, 24 Dec 2026): Live Settings preview.** The owner's reason: most settings already apply live, so a preview would be a decorative approximation of the real thing. Not to return without the owner's request.
+- **Closed for 0.5.0 (owner, 24 Dec 2026): Custom startup-animation clips** (user-supplied video files). The built-in-variants half was accepted into `PLANS.md` item 4. Not to return without the owner's request.
 - **Research: Accessibility for custom cards.** Investigate VoiceOver labels, Dynamic Type and Reduce Motion. The custom cards have not had a complete accessibility review.
 - **Candidate: Low Power Mode behaviour.** Simplify or reduce animations when Low Power Mode is on.
 - **Research: Banner positioning at extreme Island sizes.** Test the full size and position matrix before changing any geometry.
@@ -60,7 +57,7 @@ Rules for this file:
 
 ### Diagnostics and developer tools
 
-- **Candidate: Developer/debug overlay.** Optionally show measured FPS, render time, active Island state and similar values. Developer-focused; show only what can genuinely be measured.
+- **Closed for 0.5.0 (owner, 24 Dec 2026): Developer/debug overlay.** Optionally show measured FPS, render time, active Island state and similar values. Not to return without the owner's request.
 - **Candidate: Copy Report layout line when the report is built in SpringBoard.** The report reads the jailbreak layout from the Settings bundle path and shows `not recognized` plus the SpringBoard path when the Settings class is not loaded. A small fix takes the path of the Insula library instead; it is in the code and the owner saw it work on the iPhone 8 Plus; it waits for a release. Cosmetic; one line of the report.
 - **Low fit: More diagnostic controls.** Revisit only if the existing Insula diagnostics in Settings and Tellus's Insula Status page leave a concrete support problem unsolved. Do not build duplicate diagnostics surfaces.
 
@@ -113,7 +110,7 @@ These have been mentioned but are not recommendations for Insula. They are a rec
 - Macros, multi-action routines and automation rules.
 - Pinning or favouriting particular Island cards.
 - Smart or predictive suggestions, such as showing ANC controls when AirPods connect.
-- Themes, material profiles and per-app styling systems beyond notification accents.
+- Themes, material profiles and per-app styling systems beyond notification accents. (Theme packs were closed for the owner's 0.5.0 on 24 Dec 2026.)
 
 ---
 

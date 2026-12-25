@@ -22,6 +22,7 @@ These are process rules, not release assignments:
 - Do not promise a feature for a particular version. Features can move, be split, or be removed as testing and implementation progress.
 - Complete code and documentation cleanup as part of release-candidate preparation, after the feature work has been polished enough to review.
 - Release notes live in the GitHub Release body (`WORKFLOW.md`).
+- **The owner is holding 0.5.0 back for a big update (stated 24 Dec 2026).** The Island content architecture (item 2) is done and device-verified, but he does not want to release on its strength alone: about a month and a half has passed since 0.4.5 and 0.5.0 should carry real weight. His decision, made with him, is item 4 below -- the scope and build order he accepted on 24 Dec 2026.
 
 ## Current baseline
 
@@ -49,7 +50,7 @@ Treat these as real support boundaries. Do not describe untested combinations as
 
 ## Accepted work
 
-Three items: the first has priority over the others until its issues are resolved (`WORKFLOW.md`, "Release priorities"); the second is complete — kept as a record until the 0.5.0 release ships — and the third is put aside by the owner for now.
+Four items: the first has priority over the others until its issues are resolved (`WORKFLOW.md`, "Release priorities"); the second is complete — kept as a record until the release ships; the third is put aside by the owner for now; and the fourth, the owner's accepted 0.5.0 scope, is the active work.
 
 ### 1. Issues reported by testers
 
@@ -79,6 +80,24 @@ Findings so far (details in `LEARNINGS.md`): an idle Island is not in a screensh
 When resumed: one more log-only round (a short call stack when `DSScreenshotTaken` fires, the methods of `SSScreenCapturer` and similar classes, the remaining screenshot classes of SpringBoard). Stop rule: if that finds no safe point before the capture, the item is closed with the findings written down.
 
 Acceptance: tested on a phone with the Island showing content, no visible jump or flicker on the screen, the safe-mode path intact. The log-only probe code in `OITIDumpTriggers.xm` must be removed before any release candidate unless this work is resumed first.
+
+### 4. The owner's 0.5.0 big update -- **scope and build order accepted 24 Dec 2026**
+
+The owner is holding 0.5.0 for a big update (see "Release discipline"): a bunch of new features, a mix of power-user and playful, plus the capped polish bucket. He accepted the list and the order below on 24 Dec 2026. One feature at a time: each is designed with him, built, and device-verified before the next begins. The version name is his; no dates are attached.
+
+In build order:
+
+1. **Several simultaneous downloads.** The Island shows more than one running download at once (App Store and browser sources), each with its own progress, finish and cancel. The content queue (item 2) is the machinery for it; today the download side keeps a single item (`sDownloadItem`), so the tracker and the presenter learn to hold several.
+2. **Focus/DND-aware rules.** The Island's behaviour follows the Focus mode, on the proven rule table. The exact behaviours are settled with the owner when it is designed.
+3. **New context-rule pairs.** The owner's standing rule: one pair at a time, with him. The research named timer, hotspot, low battery and downloads as candidates; which pairs and what each does are his call as they come.
+4. **Startup animation variants.** More than one built-in Hello animation to choose from. The owner explicitly does not want user-supplied custom clips (closed in `IDEAS.md`).
+5. **Event flourishes.** Small celebrations tied to moments -- a download finishing and similar -- quiet by default, on the queue and presenter.
+6. **Easter eggs.** One or two hidden animations for secret moments or tap sequences -- found, not configured.
+7. **Settings export/import.** Back up and restore the whole configuration as a file; the format needs a schema version, value validation, defaults for missing keys and rejection of malformed input. The owner explicitly does not want presets (closed in `IDEAS.md`).
+
+Rides along, not debated: the tester-reported notch-phone issues (item 1 keeps its priority if the tester answers), validation passes on real hardware, the two phase-4 inert-case checks (no music app chosen; Apple Mode), and the hygiene ideas in `IDEAS.md` (clean-uninstall audit, legacy position migration).
+
+Explicitly rejected for 0.5.0 -- closed in `IDEAS.md`, not to return without the owner's request: notification snooze, notification history, presets, custom startup-animation clips, theme packs, live settings preview (most settings already apply live), and the developer/debug overlay.
 
 ## Ongoing updater requirements
 
