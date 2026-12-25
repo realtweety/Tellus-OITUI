@@ -43,9 +43,11 @@ static void OITIFocusProbeInstallDNDStateHook(void) {
     SEL selector = NSSelectorFromString(@"isActive");
     Method method = cls ? class_getInstanceMethod(cls, selector) : NULL;
     const char *encoding = method ? method_getTypeEncoding(method) : NULL;
-    // The encoding check the rules tracker uses: install only on the exact shape this build can forward
-    // (-[DNDState isActive] is "c16@0:8": BOOL back, no arguments), so a different shape is left untouched.
-    if (!encoding || strcmp(encoding, "c16@0:8") != 0) {
+    // The encoding check the rules tracker uses: install only on the exact shape this build can forward, so a
+    // different shape is left untouched. -[DNDState isActive] is a BOOL back with no arguments: "c16@0:8" on
+    // x86_64/32-bit runtimes and "B16@0:8" on arm64, where BOOL is C's bool -- the first spike build proved
+    // the arm64 spelling the hard way (the sweep listed isActive as B16@0:8 while the hook sat uninstalled).
+    if (!encoding || (strcmp(encoding, "c16@0:8") != 0 && strcmp(encoding, "B16@0:8") != 0)) {
         [sLog logLevel:1 tag:@"FOCUS" format:@"STATE hook NOT installed: DNDState=%d isActive=%d encoding=%s",
          cls != NULL, method != NULL, encoding ?: "(none)"];
         return;
@@ -106,7 +108,9 @@ static void OITIFocusProbeLogMethodMatches(NSString *className, NSString *when, 
      when, className, kind, count, (unsigned long)hits.count, hits.count ? [hits componentsJoinedByString:@", "] : @"(none)"];
 }
 
-static void OITIFocusProbeSweepClass(NSString *className, NSString *when) {
+// dumpAllClassMethods: log every class method unfiltered -- the constructors the implementation increment
+// needs to see (serviceForClientIdentifier:, sharedActivityManager) do not match the filtered needles.
+static void OITIFocusProbeSweepClass(NSString *className, NSString *when, BOOL dumpAllClassMethods) {
     Class cls = NSClassFromString(className);
     if (!cls) {
         [sLog logLevel:1 tag:@"FOCUS" format:@"SWEEP (%@): %@ -- class absent", when, className];
@@ -121,7 +125,13 @@ static void OITIFocusProbeSweepClass(NSString *className, NSString *when) {
     Class meta = object_getClass(cls);                     // class methods
     methods = meta ? class_copyMethodList(meta, &count) : NULL;
     if (methods) {
-        OITIFocusProbeLogMethodMatches(className, when, methods, count, @"class");
+        if (dumpAllClassMethods) {
+            NSMutableArray<NSString *> *all = [NSMutableArray array];
+            for (unsigned int i = 0; i < count; i++) [all addObject:NSStringFromSelector(method_getName(methods[i]))];
+            [sLog logLevel:1 tag:@"FOCUS" format:@"SWEEP (%@): %@ class methods (all): %@", when, className, [all componentsJoinedByString:@", "]];
+        } else {
+            OITIFocusProbeLogMethodMatches(className, when, methods, count, @"class");
+        }
         free(methods);
     }
 }
@@ -136,7 +146,10 @@ void OITIFocusProbeRunSweep(NSString *when) {
          when, hookState, sFocusProbeLastActive, age, (unsigned long)sFocusProbeCallCount];
         for (NSString *className in @[ @"DNDState", @"DNDModeAssertionService", @"DNDModeSelectionService",
                                        @"DNDSRemoteServiceProvider", @"FCActivityManager", @"FBActivitySettingsDataSource" ]) {
-            OITIFocusProbeSweepClass(className, when);
+            // The two service classes get their class methods dumped whole: their constructors do not match
+            // the filtered needles (the launch sweep showed 0 matching class methods for both).
+            BOOL dumpAll = [className isEqualToString:@"DNDModeAssertionService"] || [className isEqualToString:@"FCActivityManager"];
+            OITIFocusProbeSweepClass(className, when, dumpAll);
         }
     } @catch (NSException *exception) {
         [sLog logLevel:1 tag:@"FOCUS" format:@"SWEEP (%@): raised %@ (never fatal)", when, exception.name];

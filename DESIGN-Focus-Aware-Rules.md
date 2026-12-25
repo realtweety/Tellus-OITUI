@@ -1,6 +1,6 @@
 # DESIGN — Focus/DND-aware Island rules (0.5.0 feature 2)
 
-**Status: the behaviour is DECIDED by the owner (25 Dec 2026, recorded in section 4); the detection mechanism still awaits the device spike (section 3) -- the spike build (`OITI-exp-2026-12-25-d`) is what gets installed next, and the behaviour is implemented on its numbers.**
+**Status: the behaviour is DECIDED by the owner (25 Dec 2026, recorded in section 4). The spike is INSTALLED (`OITI-exp-2026-12-25-e`, built on the owner's MacBook Neo -- the first production run of the iteration workflow) and its launch sweep already mapped the in-process Focus API (results below); `-f` fixes the arm64 BOOL encoding that kept the DNDState hook from installing. What remains of detection is the owner's Focus-toggling session (do the four Darwin names fire? does the fixed hook get called?), and the behaviour is implemented on those numbers.**
 
 PLANS item 2: *"Focus/DND-aware rules. The Island's behaviour follows the Focus mode, on the proven rule table. The exact behaviours are settled with the owner when it is designed."* This document is that design pass: what we know about reading Focus state on jailbroken iOS 16, how to verify it on the phone before building on it, and the behaviour menu for the owner.
 
@@ -41,6 +41,16 @@ A diagnostics-only build (no behaviour change, nothing presented, nothing droppe
 **The test script (the owner's part, ~30 s):** with the spike installed and DiagnosticsLevel 1, toggle Focus on (Control Center), wait ~3 s, off, wait ~3 s, on again, off — then the log is read remotely (the watcher pattern) or pasted. What we read out: which of B/C fire on a real iOS 16 Focus toggle; whether A's hook gets called and how fresh its cache is; what D's classes expose. The winning combination decides section 5's shape.
 
 **Safety:** level-1 logs only; no drops, no presents, no assertion take/invalidate; every probe `@try`-wrapped; installed under the existing diagnostics gating, never in safe mode, and the hooks come out with the build (this is a measurement build, tag-bumped like every other).
+
+**First results -- the launch sweep (25 Dec 2026, build `-e`, on the iPhone 8 Plus / iOS 16.7.16 / Dopamine):**
+
+- **`DNDState` exists in SpringBoard's address space**: 24 instance methods, including `isActive`, `activeModeIdentifier`, `activeModeUUID`, `activeModeAssertionMetadata`, `activeModeConfiguration`, `sb_isBedtimeModeActive`, `sb_isDimmingModeActive`, `sb_isDrivingModeActive`, `_isDNDSettingEnabled:` -- the state, and even the per-mode identity, are reachable in-process.
+- **`DNDModeAssertionService` exists**: `activeModeAssertionWithError:` (the state query) and `addAssertionUpdateListener:error:`, `_handleChangeActiveModeAssertion:invalidation:`, `_registerForAssertionUpdatesIfRequiredWithCompletionHandler:` (change listeners) -- both halves of detection have an in-process candidate.
+- **`DNDModeSelectionService` exists**: `allModesWithError:`, `availableModesWithError:` -- the mode catalogue (material for any future per-mode work).
+- **`FCActivityManager` exists**: class methods `sharedActivityManager`, `newActivityManager`, `newActivityManagerWithIdentifier:`, `activitiesSettingsURL`; instance methods include `setActiveActivity:withLifetime:reason:` (the activation side -- out of scope), `defaultActivity`, `_carDNDStatus`.
+- **`DNDSRemoteServiceProvider` and `FBActivitySettingsDataSource` are absent** from SpringBoard's space (daemon-side, or renamed in this build).
+- **The spike caught a bug in itself**: `-​[DNDState isActive]` encodes as `B16@0:8` on arm64 (there `BOOL` is C's `bool`), not `c16@0:8` -- the first build's encoding check rejected it, so the hook sat uninstalled (the sweep line said "hook ABSENT, calls: 0"). `-f` accepts both spellings and dumps the two service classes' class methods whole (their constructors do not match the filtered needles).
+- **Still pending the owner's session**: do the four Darwin names fire on a real Focus toggle; does the fixed hook get called by SpringBoard (and how often -- the cache's freshness); what `activeModeAssertionWithError:` returns (the implementation increment, called defensively).
 
 ## 4. The behaviour — DECIDED by the owner (25 Dec 2026)
 
