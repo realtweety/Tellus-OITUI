@@ -22,7 +22,7 @@
 @interface OITINoticeTapRecognizer : UITapGestureRecognizer
 @property (nonatomic, copy) NSString *label;
 @property (nonatomic, readonly) CGPoint capturedLocation;   // the last touch's location in its window's coordinates
-@property (nonatomic, weak, readonly, nullable) UIView *capturedView;   // that touch's window
+@property (nonatomic, weak, readonly) UIView *capturedView;   // that touch's window (weak: nil-able by definition -- and no nullability annotation may be added here: the header has none, and -Wnullability-completeness (-Werror in the CI build) then demands every pointer in it be annotated)
 @end
 
 @interface OITINoticeActions : NSObject <UIGestureRecognizerDelegate>
