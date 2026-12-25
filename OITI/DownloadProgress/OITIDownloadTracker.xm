@@ -37,6 +37,9 @@ static BOOL sDownloadCollapsed = NO;            // dismissed or limit reached: s
 static CFAbsoluteTime sDownloadNextPresentAttempt = 0;
 static NSUInteger sDownloadCompleteGeneration = 0;
 
+// Defined below, next to the view updates; the pill's tap handler and the refresh path need it.
+static NSString *OITIDownloadHeaderText(NSDictionary *snapshot);
+
 static NSString *OITIDownloadBytesText(double bytes) {
     return [NSByteCountFormatter stringFromByteCount:(long long)MAX(0.0, bytes) countStyle:NSByteCountFormatterCountStyleFile];
 }
@@ -100,6 +103,63 @@ static NSString *OITIDownloadETAText(double seconds) {
 // layout adds the sensor row above its body. So the Minimal look is drawn by OITI: a black capsule in a window of its
 // own at the top centre, above the Island's window. Touches outside the pill fall through. Its width, height and
 // distance from the top are settings, so the size can be tuned on the phone without a rebuild. Portrait only.
+// One dictionary per running download for the expanded list (DESIGN-Simultaneous-Downloads.md): the row view is
+// pure presentation, so all of its text is built here. Sorted most-advanced first (the view caps the list). The
+// contract: identifier, bundleID (empty when unknown), titleLine, percentText, detailText, fraction, completed,
+// cancelled -- the last two stay NO until increment C gives ending rows their holds.
+static NSArray<NSDictionary *> *OITIDownloadRowData(void) {
+    if (!sDownloads.count) return @[];
+    NSMutableArray<NSDictionary *> *rows = [NSMutableArray arrayWithCapacity:sDownloads.count];
+    for (NSString *identifier in sDownloads) {
+        NSDictionary *download = sDownloads[identifier];
+        BOOL fractionOnly = [download[@"fractionOnly"] boolValue];
+        BOOL paused = [download[@"paused"] boolValue];
+        BOOL installing = [download[@"installing"] boolValue];
+        double fraction = 0;
+        NSString *percentText = @"…";
+        NSString *detailText = @"";
+        if (fractionOnly) {
+            fraction = [download[@"fraction"] doubleValue];
+            percentText = [NSString stringWithFormat:@"%d%%", (int)floor(fraction * 100.0 + 0.0001)];
+            detailText = paused ? @"Paused" : (installing ? @"Installing…" : @"Downloading");
+        } else {
+            double downloadedBytes = [download[@"downloaded"] doubleValue];
+            double total = [download[@"total"] doubleValue];
+            fraction = total > 0 ? MIN(1.0, downloadedBytes / total) : 0.0;
+            if (total > 0) percentText = [NSString stringWithFormat:@"%d%%", (int)floor(fraction * 100.0 + 0.0001)];
+            NSMutableArray<NSString *> *parts = [NSMutableArray array];
+            [parts addObject:total > 0 ? [NSString stringWithFormat:@"%@ of %@", OITIDownloadBytesText(downloadedBytes), OITIDownloadBytesText(total)]
+                                       : OITIDownloadBytesText(downloadedBytes)];
+            double speed = [download[@"speed"] doubleValue];
+            if (speed > 0) [parts addObject:[NSString stringWithFormat:@"%@/s", OITIDownloadBytesText(speed)]];
+            if (!paused && !installing && speed > 0 && total > downloadedBytes) {
+                double eta = (total - downloadedBytes) / speed;
+                if (isfinite(eta) && eta >= 1.0) [parts addObject:OITIDownloadETAText(eta)];
+            }
+            detailText = paused ? @"Paused" : (installing ? @"Installing…" : [parts componentsJoinedByString:@" · "]);
+        }
+        NSString *appName = download[@"appName"];
+        NSString *title = download[@"title"];
+        NSString *titleLine = appName.length ? [NSString stringWithFormat:@"%@ · %@", appName, title.length ? title : @"Download"]
+                                             : (title.length ? title : identifier);
+        NSString *bundleID = [download[@"bundleID"] isKindOfClass:[NSString class]] ? download[@"bundleID"] : @"";
+        [rows addObject:@{ @"identifier": identifier,
+                           @"bundleID": bundleID,
+                           @"titleLine": titleLine,
+                           @"percentText": percentText,
+                           @"detailText": detailText,
+                           @"fraction": @(fraction),
+                           @"completed": @NO,
+                           @"cancelled": @NO }];
+    }
+    [rows sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+        double fa = [a[@"fraction"] doubleValue], fb = [b[@"fraction"] doubleValue];
+        if (fa != fb) return fa > fb ? NSOrderedAscending : NSOrderedDescending;   // most advanced first
+        return [a[@"titleLine"] localizedCaseInsensitiveCompare:b[@"titleLine"]];   // stable, alphabetical tie-break
+    }];
+    return rows;
+}
+
 static void OITIDownloadPillSwiped(void);
 
 static UIWindowLevel OITIDownloadPillWindowLevel(void) {
@@ -209,6 +269,8 @@ static void OITIIslandPillRect(CGRect *rectOut, NSString **sourceOut) {
     UIView *_pill;
     BOOL _dismissed;
     NSString *_geometryNote;
+    OITIDownloadExpandedView *_expandedView;   // created lazily on the first expansion (DESIGN-Simultaneous-Downloads.md)
+    BOOL _expanded;
 }
 - (CGAffineTransform)collapsedTransform {
     // About a third of the height and half the width, kept at the top edge, like the Island growing from its idle size.
@@ -234,11 +296,76 @@ static void OITIIslandPillRect(CGRect *rectOut, NSString **sourceOut) {
         UISwipeGestureRecognizer *swipe = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(swiped)];
         swipe.direction = UISwipeGestureRecognizerDirectionUp;
         [_pill addGestureRecognizer:swipe];
+        // Tap (not swipe): with 2+ downloads tracked it grows the pill into the per-download list; inside the
+        // list a row opens its app and anywhere else collapses it. The swipe-up still dismisses everything.
+        UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(pillTapped:)];
+        [_pill addGestureRecognizer:tap];
         [self relayout];
     }
     return self;
 }
 - (void)swiped { OITIDownloadPillSwiped(); }
+
+// Tap: collapsed with 2+ downloads tracked -> grow into the list; expanded -> a running row opens its app and
+// anywhere else collapses (DESIGN-Simultaneous-Downloads.md).
+- (void)pillTapped:(UITapGestureRecognizer *)gesture {
+    if (_expanded && _expandedView) {
+        NSString *bundleID = [_expandedView bundleIDAtPoint:[gesture locationInView:_expandedView]];
+        if (bundleID.length) {
+            [sLog logLevel:1 tag:@"DOWNLOAD" format:@"pill: a row was tapped, opening %@", bundleID];
+            OITIOpenApp(bundleID);
+            return;
+        }
+        [self setExpanded:NO];
+        return;
+    }
+    if (sDownloads.count >= 2) [self setExpanded:YES];
+}
+
+- (void)setExpanded:(BOOL)on {
+    if (on == _expanded) return;
+    if (on && sDownloads.count < 2) return;   // the expansion exists only while several downloads are tracked
+    if (!CGAffineTransformIsIdentity(_pill.transform)) {
+        // Mid present/dismiss spring: relayout would be skipped -- retry on the next turn of the main queue.
+        dispatch_async(dispatch_get_main_queue(), ^{ [self setExpanded:on]; });
+        return;
+    }
+    if (on && !_expandedView) {
+        _expandedView = [[OITIDownloadExpandedView alloc] initWithFrame:CGRectZero];
+        _expandedView.hidden = YES;
+        [_pill addSubview:_expandedView];
+    }
+    if (on) {
+        // Feed it the current data first, so the first painted frame already has the right height.
+        NSDictionary *snapshot = OITIDownloadSnapshot();
+        double fraction = [snapshot[@"fraction"] doubleValue];
+        NSString *percent = [NSString stringWithFormat:@"%d%%", (int)floor(fraction * 100.0 + 0.0001)];
+        NSString *header = OITIDownloadHeaderText(snapshot);
+        [_expandedView updateWithHeader:header.length ? header : @"downloads" percent:percent rows:OITIDownloadRowData()];
+    }
+    _expanded = on;
+    BOOL reduceMotion = UIAccessibilityIsReduceMotionEnabled();
+    void (^changes)(void) = ^{
+        self->_content.hidden = on;
+        self->_content.alpha = on ? 0.0 : 1.0;
+        self->_expandedView.hidden = !on;
+        [self relayout];
+    };
+    if (reduceMotion) {
+        changes();
+    } else {
+        [UIView animateWithDuration:0.28 delay:0 options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionCurveEaseInOut
+                         animations:changes completion:nil];
+    }
+    [sLog logLevel:1 tag:@"DOWNLOAD" format:@"pill %@ (%lu download%@ tracked)", on ? @"expanded" : @"collapsed",
+     (unsigned long)sDownloads.count, sDownloads.count == 1 ? @"" : @"s"];
+}
+
+- (void)updateExpandedWithHeader:(NSString *)header percent:(NSString *)percent {
+    if (!_expanded || !_expandedView) return;
+    [_expandedView updateWithHeader:header percent:percent rows:OITIDownloadRowData()];
+    [self relayout];   // the row count may have changed; relayout is a no-op mid-spring
+}
 // One line describing why the pill is or is not on screen. Written right after it is shown and again 0.8 s later.
 - (void)logState:(NSString *)when {
     CALayer *shown = _pill.layer.presentationLayer;
@@ -262,12 +389,17 @@ static void OITIIslandPillRect(CGRect *rectOut, NSString **sourceOut) {
     CGFloat centerX = CGRectGetMidX(island);
     CGFloat x = MAX(8.0, MIN(screen.width - width - 8.0, centerX - width / 2.0));
     CGFloat contentTop = rowHeight + 3.0;
-    CGFloat height = contentTop + kOITIMinimalHeight + sDownloadPillBottomPadding;
+    // The expanded list has its own height (fixed rows, so the width does not matter).
+    CGFloat contentHeight = (_expandedView && !_expandedView.hidden) ? [_expandedView heightForWidth:0] : kOITIMinimalHeight;
+    CGFloat height = contentTop + contentHeight + sDownloadPillBottomPadding;
     _pill.frame = CGRectMake(floor(x), island.origin.y + sDownloadPillNudgeY, width, height);
     CGFloat radius = MIN(height / 2.0, MAX(rowHeight / 2.0 + 6.0, 22.0));
     _pill.layer.cornerRadius = radius;
     CGFloat padding = MAX(16.0, radius * 0.75);
     _content.frame = CGRectMake(padding, contentTop, MAX(100.0, width - 2.0 * padding), kOITIMinimalHeight);
+    if (_expandedView && !_expandedView.hidden) {
+        _expandedView.frame = CGRectMake(padding, contentTop, MAX(100.0, width - 2.0 * padding), contentHeight);
+    }
     _geometryNote = [NSString stringWithFormat:@"island=%@ (%@) -> pill=%@", NSStringFromCGRect(island), source, NSStringFromCGRect(_pill.frame)];
 }
 - (void)refreshOrientation {
@@ -382,6 +514,14 @@ static void OITIDownloadUpdateViews(NSDictionary *snapshot, NSInteger ending) {
     double fraction = complete ? 1.0 : (fractionMode ? [snapshot[@"fraction"] doubleValue] : (total > 0 ? downloaded / total : 0.0));
     NSString *percent = (fractionMode || total > 0 || complete) ? [NSString stringWithFormat:@"%d%%", (int)floor(fraction * 100.0 + 0.0001)] : @"…";
     NSString *header = OITIDownloadHeaderText(snapshot);
+
+    // The expanded list (Minimal look, several downloads): its chevron, its rows in step with the aggregate,
+    // and the self-collapse when fewer downloads remain -- the expansion exists only while several run.
+    if (minimal) {
+        [minimal setExpandable:sDownloads.count >= 2];
+        if (sDownloadPill.expanded && sDownloads.count < 2) [sDownloadPill setExpanded:NO];
+        else if (sDownloadPill.expanded) [sDownloadPill updateExpandedWithHeader:header percent:percent];
+    }
 
     if (minimal && cancelled) {
         [minimal resetCompletion];
@@ -731,25 +871,49 @@ static void OITIDownloadsEnsureTimer(void) {
     }
 }
 
-// ---- Test download (started and stopped from Settings > OITI > Download Progress) ---------------
-static BOOL sFakeDownloadActive = NO;
-static double sFakeDownloadBytes = 0, sFakeDownloadTotal = 0, sFakeDownloadSpeed = 0;
-static CFAbsoluteTime sFakeDownloadLastTick = 0;
+// ---- Test downloads (single: "Start Test Download"; several: "Start 3 Test Downloads") ----------------
+// One record per running fake; the tracker's records (sDownloads) are fed exactly like a real source's, so every
+// ending, limit and haptic behaves as it does for a real download. The multi set (DESIGN-Simultaneous-Downloads.md:
+// the Minimal pill's expansion needs 2+ downloads) staggers the sizes so one finishes clearly first, and makes the
+// third percentage-only (App Store style) so the mixed byte/fraction look is exercised. Started from Tellus >
+// Download Progress (Darwin com.wilburt.oiti/TestDownloadStart|Stop|Multi) and the Insula Settings page (single).
+static NSMutableArray<NSMutableDictionary *> *sFakeDownloads = nil;
 static NSString * const kOITIFakeDownloadIdentifier = @"oiti.test-download";
 
-// Reports the simulated bytes, or only a whole-percent fraction when DownloadTestFractionOnly is on (to try the
-// percentage-only look without a real download).
-static void OITIFakeDownloadReport(double bytes) {
-    if (sDownloadTestFractionOnly) {
-        double fraction = sFakeDownloadTotal > 0 ? floor(bytes / sFakeDownloadTotal * 100.0) / 100.0 : 0.0;
-        OITIDownloadUpdateFraction(kOITIFakeDownloadIdentifier, @"App Store", @"Test Download", @"com.apple.AppStore", fraction, NO, fraction >= 0.90 && fraction < 1.0);   // from 90 percent it shows the Installing state, so the look can be tried without a real install
+static NSMutableDictionary *OITIFakeAdd(NSString *identifier, NSString *title, double sizeMB, double speedMBps, BOOL fractionOnly) {
+    if (!sFakeDownloads) sFakeDownloads = [NSMutableArray array];
+    NSMutableDictionary *fake = [NSMutableDictionary dictionary];
+    fake[@"identifier"] = identifier;
+    fake[@"title"] = title;
+    fake[@"total"] = @(sizeMB * 1000.0 * 1000.0);
+    fake[@"bytes"] = @0.0;
+    fake[@"speed"] = @(speedMBps * 1000.0 * 1000.0);
+    fake[@"lastTick"] = @(CFAbsoluteTimeGetCurrent());
+    fake[@"fractionOnly"] = @(fractionOnly);
+    [sFakeDownloads addObject:fake];
+    return fake;
+}
+
+static CGFloat OITIFakeSizeMB(void) {
+    return isfinite(sDownloadTestSizeMB) ? MAX(50.0, MIN(5000.0, sDownloadTestSizeMB)) : 800.0;
+}
+
+// Reports one fake's simulated bytes, or only a whole-percent fraction when the fake is percentage-only (or the
+// single test download runs in fraction mode, as it always has -- DownloadTestFractionOnly).
+static void OITIFakeReport(NSMutableDictionary *fake) {
+    double total = [fake[@"total"] doubleValue];
+    double bytes = [fake[@"bytes"] doubleValue];
+    if ([fake[@"fractionOnly"] boolValue] || sDownloadTestFractionOnly) {
+        double fraction = total > 0 ? floor(bytes / total * 100.0) / 100.0 : 0.0;
+        // From 90 percent it shows the Installing state, so the look can be tried without a real install.
+        OITIDownloadUpdateFraction(fake[@"identifier"], @"App Store", fake[@"title"], @"com.apple.AppStore", fraction, NO, fraction >= 0.90 && fraction < 1.0);
     } else {
-        OITIDownloadUpdate(kOITIFakeDownloadIdentifier, @"App Store", @"Test Download", @"com.apple.AppStore", bytes, sFakeDownloadTotal);
+        OITIDownloadUpdate(fake[@"identifier"], @"App Store", fake[@"title"], @"com.apple.AppStore", bytes, total);
     }
 }
 
 void OITIFakeDownloadStart(void) {
-    if (sFakeDownloadActive) {
+    if (sFakeDownloads.count) {
         // Already running: Start brings a bar that was dismissed or timed out back.
         [sLog logTag:@"DOWNLOAD" format:@"test download is already running; showing the bar again"];
         sDownloadCollapsed = NO;
@@ -758,37 +922,54 @@ void OITIFakeDownloadStart(void) {
         OITIDownloadsRefresh();
         return;
     }
-    CGFloat sizeMB = isfinite(sDownloadTestSizeMB) ? MAX(50.0, MIN(5000.0, sDownloadTestSizeMB)) : 800.0;
-    sFakeDownloadTotal = sizeMB * 1000.0 * 1000.0;
-    sFakeDownloadBytes = 0;
-    sFakeDownloadSpeed = 8.0e6 + (double)arc4random_uniform(6000000);
-    sFakeDownloadLastTick = CFAbsoluteTimeGetCurrent();
-    sFakeDownloadActive = YES;
-    [sLog logTag:@"DOWNLOAD" format:@"test download started: %@ (Download Progress is %@)", OITIDownloadBytesText(sFakeDownloadTotal),
+    CGFloat sizeMB = OITIFakeSizeMB();
+    NSMutableDictionary *fake = OITIFakeAdd(kOITIFakeDownloadIdentifier, @"Test Download", sizeMB, 8.0 + (double)arc4random_uniform(6000) / 1000.0, NO);
+    [sLog logTag:@"DOWNLOAD" format:@"test download started: %@ (Download Progress is %@)", OITIDownloadBytesText([fake[@"total"] doubleValue]),
      sDownloadProgressEnabled ? @"on" : @"OFF, so nothing will show"];
-    OITIFakeDownloadReport(0);
+    OITIFakeReport(fake);
 }
 
-// Called from the tracker's timer: moves the simulated bytes along with a speed that drifts between 2 and 28 MB/s.
+void OITIFakeDownloadStartMulti(void) {
+    CGFloat sizeMB = OITIFakeSizeMB();
+    // Staggered sizes and speeds: the third finishes first, the second next; the third is percentage-only.
+    NSMutableDictionary *first = OITIFakeAdd(@"oiti.test-download-1", @"Test Download 1", sizeMB, 10.0, NO);
+    NSMutableDictionary *second = OITIFakeAdd(@"oiti.test-download-2", @"Test Download 2", sizeMB * 0.55, 6.0, NO);
+    NSMutableDictionary *third = OITIFakeAdd(@"oiti.test-download-3", @"Test Download 3", sizeMB * 0.30, 4.5, YES);
+    sDownloadCollapsed = NO;
+    sDownloadNextPresentAttempt = 0;
+    sDownloadDropCount = 0;
+    [sLog logTag:@"DOWNLOAD" format:@"test downloads started: %lu running now (staggered; the third is percentage-only; Download Progress is %@)",
+     (unsigned long)sFakeDownloads.count, sDownloadProgressEnabled ? @"on" : @"OFF, so nothing will show"];
+    for (NSMutableDictionary *fake in @[first, second, third]) OITIFakeReport(fake);
+    OITIDownloadsRefresh();
+}
+
+// Called from the tracker's timer: moves each simulated download along with a speed that drifts between 2 and 28 MB/s.
 static void OITIFakeDownloadAdvance(void) {
-    if (!sFakeDownloadActive) return;
+    if (!sFakeDownloads.count) return;
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-    double dt = MAX(0.0, MIN(2.0, now - sFakeDownloadLastTick));
-    sFakeDownloadLastTick = now;
-    double drift = ((double)arc4random_uniform(2001) - 1000.0) / 1000.0 * 1.5e6;
-    sFakeDownloadSpeed = MAX(2.0e6, MIN(28.0e6, sFakeDownloadSpeed + drift));
-    sFakeDownloadBytes = MIN(sFakeDownloadTotal, sFakeDownloadBytes + sFakeDownloadSpeed * dt);
-    if (sFakeDownloadBytes >= sFakeDownloadTotal) {
-        sFakeDownloadActive = NO;
-        OITIFakeDownloadReport(sFakeDownloadTotal);
-        OITIDownloadFinish(kOITIFakeDownloadIdentifier, YES);
-        return;
+    for (NSMutableDictionary *fake in [sFakeDownloads copy]) {
+        double dt = MAX(0.0, MIN(2.0, now - [fake[@"lastTick"] doubleValue]));
+        fake[@"lastTick"] = @(now);
+        double drift = ((double)arc4random_uniform(2001) - 1000.0) / 1000.0 * 1.5e6;
+        double speed = MAX(2.0e6, MIN(28.0e6, [fake[@"speed"] doubleValue] + drift));
+        fake[@"speed"] = @(speed);
+        double bytes = MIN([fake[@"total"] doubleValue], [fake[@"bytes"] doubleValue] + speed * dt);
+        fake[@"bytes"] = @(bytes);
+        if (bytes >= [fake[@"total"] doubleValue]) {
+            [sFakeDownloads removeObjectIdenticalTo:fake];
+            OITIFakeReport(fake);
+            OITIDownloadFinish(fake[@"identifier"], YES);
+        } else {
+            OITIFakeReport(fake);
+        }
     }
-    OITIFakeDownloadReport(sFakeDownloadBytes);
 }
 
 void OITIFakeDownloadStop(void) {
-    if (!sFakeDownloadActive) return;
-    sFakeDownloadActive = NO;
-    OITIDownloadFinish(kOITIFakeDownloadIdentifier, NO);
+    if (!sFakeDownloads.count) return;
+    for (NSMutableDictionary *fake in [sFakeDownloads copy]) {
+        [sFakeDownloads removeObjectIdenticalTo:fake];
+        OITIDownloadFinish(fake[@"identifier"], NO);
+    }
 }

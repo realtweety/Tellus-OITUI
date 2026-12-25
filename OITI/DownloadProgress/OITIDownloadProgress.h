@@ -38,6 +38,7 @@ static const CGFloat kOITIMinimalHeight = 56.0;          // height it asks for
           percent:(NSString *)percent fraction:(double)fraction complete:(BOOL)complete;
 - (void)playCompletion;    // the text fades out, the bar becomes a green circle and a check is drawn in it
 - (void)resetCompletion;   // back to the normal layout (a new download started)
+- (void)setExpandable:(BOOL)expandable;   // a small chevron beside the header: the tap that expands the list is discoverable while several downloads run
 @end
 
 // A small green circle with a white check that is drawn when it appears. The Detailed look puts it in the element's trailing slot
@@ -47,13 +48,27 @@ static const CGFloat kOITIMinimalHeight = 56.0;          // height it asks for
 - (void)playAnimated:(BOOL)animated;
 @end
 
+// The list the Minimal pill grows into when it is tapped while several downloads run
+// (DESIGN-Simultaneous-Downloads.md): one row per download -- app · file, its own percentage and detail line --
+// under a header with the aggregate percentage and a chevron. Pure presentation: the tracker feeds it row
+// dictionaries (the contract is at OITIDownloadRowData in OITIDownloadTracker.xm) and asks for the height the
+// pill's relayout needs. The pill owns the taps and routes them with bundleIDAtPoint:.
+@interface OITIDownloadExpandedView : UIView
+- (void)updateWithHeader:(NSString *)header percent:(NSString *)percent rows:(NSArray<NSDictionary *> *)rows;
+- (CGFloat)heightForWidth:(CGFloat)width;   // the height this content needs (the rows are a fixed height; the width is for the future)
+- (NSString *)bundleIDAtPoint:(CGPoint)p;   // the running row under a point in this view's coordinates, else nil
+@end
+
 @interface OITIDownloadPill : NSObject
 @property (nonatomic, readonly) OITIMinimalDownloadView *content;
 @property (nonatomic, readonly) UIWindowLevel level;
+@property (nonatomic, readonly) BOOL expanded;   // whether the pill is showing the per-download list right now
 - (void)present;
 - (void)relayout;
 - (void)refreshOrientation;
 - (void)dismiss;
+- (void)setExpanded:(BOOL)expanded;   // expands only while 2 or more downloads are tracked; collapses by itself below that
+- (void)updateExpandedWithHeader:(NSString *)header percent:(NSString *)percent;   // keeps the rows in step while expanded
 @end
 
 extern OITIDownloadPill *sDownloadPill;   // the Minimal look, while it is on screen
@@ -69,6 +84,7 @@ void OITIDownloadUpdateFraction(NSString *identifier, NSString *appName, NSStrin
 void OITIDownloadFinish(NSString *identifier, BOOL completed);
 void OITIDownloadDrop(NSString *identifier);
 void OITIFakeDownloadStart(void);
+void OITIFakeDownloadStartMulti(void);   // three test downloads at once (staggered sizes, the third percentage-only) -- the pill's expansion needs 2+
 void OITIFakeDownloadStop(void);
 
 // OITIAppStoreSource.xm

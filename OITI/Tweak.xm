@@ -197,13 +197,14 @@
 #import "Shared/OITIMobileGestalt.h"
 
 
-extern NSString * const kOITIBuildTag = @"OITI-exp-2026-12-24-a";
+extern NSString * const kOITIBuildTag = @"OITI-exp-2026-12-24-b";
 static NSString * const kOITIPrefsChangedNotification = @"com.wilburt.oiti/PrefsChanged";
 static NSString * const kOITIClearSafeModeNotification = @"com.wilburt.oiti/ClearSafeMode";
 static NSString * const kOITIRespringNotification = @"com.wilburt.oiti/Respring";
 static NSString * const kOITIClearSafeModeAndRespringNotification = @"com.wilburt.oiti/ClearSafeModeAndRespring";
 static NSString * const kOITITestDownloadStartNotification = @"com.wilburt.oiti/TestDownloadStart";
 static NSString * const kOITITestDownloadStopNotification = @"com.wilburt.oiti/TestDownloadStop";
+static NSString * const kOITITestDownloadMultiNotification = @"com.wilburt.oiti/TestDownloadMulti";
 static NSString * const kOITILogPath = @"/tmp/OITIDebug.log";
 static NSString * const kOITIRespringIntentPath = @"/var/mobile/Library/Preferences/OITIRespringIntent.plist";
 static NSString * const kOITITellusDiagnosticsNotification = @"com.wilburt.oiti/TellusDiagnosticsRequest";
@@ -339,6 +340,9 @@ static void OITIHandleTellusDiagnosticsRequest(void) {
         });
         OITObserveDarwinNotification(kOITITestDownloadStopNotification, ^{
             dispatch_async(dispatch_get_main_queue(), ^{ OITIFakeDownloadStop(); });
+        });
+        OITObserveDarwinNotification(kOITITestDownloadMultiNotification, ^{
+            dispatch_async(dispatch_get_main_queue(), ^{ OITIFakeDownloadStartMulti(); });
         });
         OITIBrowserProbeObserveInSpringBoard();   // 0.3.5 research: logs at level 1 only; notifications and libnotify state, nothing else
         OITIInstallIslandSizeHooks();

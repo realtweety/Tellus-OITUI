@@ -84,6 +84,8 @@ static const CGFloat kOITIMinimalBarHeight = 7.0;
     UILabel *_percent;
     CAShapeLayer *_check;
     BOOL _completionShown;
+    UIImageView *_chevron;   // shown while several downloads are tracked: the tap that expands the list
+    BOOL _expandable;
 }
 - (UILabel *)minimalLabelWithSize:(CGFloat)size weight:(UIFontWeight)weight alignment:(NSTextAlignment)alignment {
     UILabel *label = [[UILabel alloc] init];
@@ -107,6 +109,12 @@ static const CGFloat kOITIMinimalBarHeight = 7.0;
         _speed = [self minimalLabelWithSize:10 weight:UIFontWeightMedium alignment:NSTextAlignmentRight];
         _percent = [self minimalLabelWithSize:10 weight:UIFontWeightMedium alignment:NSTextAlignmentLeft];
         for (UIView *view in @[_header, _top, _bar, _bottom, _speed, _percent]) [self addSubview:view];
+        UIImage *chevronImage = [UIImage systemImageNamed:@"chevron.down"];
+        _chevron = [[UIImageView alloc] initWithImage:chevronImage];
+        _chevron.tintColor = [UIColor colorWithWhite:1.0 alpha:0.7];
+        _chevron.contentMode = UIViewContentModeScaleAspectFit;
+        _chevron.hidden = YES;   // setExpandable: shows it while 2+ downloads are tracked
+        [self addSubview:_chevron];
     }
     return self;
 }
@@ -130,6 +138,7 @@ static const CGFloat kOITIMinimalBarHeight = 7.0;
     CGFloat barWidth = MAX(40.0, width - barX - kOITIMinimalGap - kOITIMinimalPercentWidth);
     CGFloat rowCenter = 36.0;   // the row with the bar: header 13, gap 2, downloaded 12, gap 2, row 14, gap 1, total 12
     _header.frame = CGRectMake(0, 0, width, 13);
+    _chevron.frame = CGRectMake(width - 15.0, 0, 14.0, 13.0);
     _top.frame = CGRectMake(barX, 15, barWidth, 12);
     _speed.frame = CGRectMake(0, rowCenter - 7, kOITIMinimalSpeedWidth, 14);
     _bar.frame = CGRectMake(barX, rowCenter - kOITIMinimalBarHeight / 2.0, barWidth, kOITIMinimalBarHeight);
@@ -146,11 +155,18 @@ static const CGFloat kOITIMinimalBarHeight = 7.0;
     [_bar setComplete:complete];
     [_bar setFraction:fraction animated:YES];
 }
+// The chevron beside the header: shown while several downloads are tracked, so the tap that expands the
+// per-download list is discoverable. Hidden again during the completion state.
+- (void)setExpandable:(BOOL)expandable {
+    _expandable = expandable;
+    _chevron.hidden = !expandable || _completionShown;
+}
 // Completion: all the text fades and shrinks away while the bar contracts into a green circle, then a white check is drawn
 // in the circle (a stroke animation). With Reduce Motion on, the end state appears at once.
 - (void)playCompletion {
     if (_completionShown) return;
     _completionShown = YES;
+    _chevron.hidden = YES;
     CGRect circle = [self completionCircleFrame];
     if (!_check) {
         _check = [CAShapeLayer layer];
@@ -208,6 +224,7 @@ static const CGFloat kOITIMinimalBarHeight = 7.0;
 - (void)resetCompletion {
     if (!_completionShown) return;
     _completionShown = NO;
+    _chevron.hidden = !_expandable;
     [_bar.layer removeAllAnimations];
     for (UIView *subview in _bar.subviews) [subview.layer removeAllAnimations];
     [_check removeAllAnimations];
@@ -303,3 +320,164 @@ OITINoticeStackView *OITIBuildDownloadStack(OITIProgressBarView **barOut, UILabe
     *detailOut = detail;
     return stack;
 }
+
+
+// ---- The expanded list inside the Minimal pill (DESIGN-Simultaneous-Downloads.md) -------------------------
+// One row per running download under a header (the aggregate percentage and a chevron). Pure presentation: the
+// tracker feeds it row dictionaries (the contract is at OITIDownloadRowData in OITIDownloadTracker.xm) and asks
+// for the height the pill's relayout needs. The pill owns the taps; bundleIDAtPoint: tells it which running row
+// is under a point. The rows are a fixed height, so the height does not depend on the width.
+static const CGFloat kOITIExpandedTopPadding = 4.0;
+static const CGFloat kOITIExpandedHeaderHeight = 16.0;
+static const CGFloat kOITIExpandedGap = 6.0;
+static const CGFloat kOITIRowHeight = 36.0;
+static const CGFloat kOITIExpandedBottomPadding = 6.0;
+static const CGFloat kOITIExpandedSidePadding = 12.0;
+static const NSUInteger kOITIRowLimit = 5;   // beyond this: the 4 most-advanced rows plus a "+N more" line
+
+static UILabel *OITIDownloadListLabel(CGFloat size, UIFontWeight weight, UIColor *color, NSTextAlignment alignment) {
+    UILabel *label = [[UILabel alloc] init];
+    label.font = [UIFont monospacedDigitSystemFontOfSize:size weight:weight];
+    label.textColor = color;
+    label.textAlignment = alignment;
+    label.numberOfLines = 1;
+    label.lineBreakMode = NSLineBreakByTruncatingTail;
+    label.text = @" ";
+    return label;
+}
+
+// One row: a title line (app · file, with its own percentage on the right) and a detail line under it (its own
+// bytes · speed · estimate, or the state word), with a hairline at the bottom.
+@interface OITIDownloadRowLine : UIView
+@property (nonatomic, strong, readonly) UILabel *title;
+@property (nonatomic, strong, readonly) UILabel *percent;
+@property (nonatomic, strong, readonly) UILabel *detail;
+@end
+
+@implementation OITIDownloadRowLine {
+    UIView *_separator;
+}
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        _title = OITIDownloadListLabel(12, UIFontWeightMedium, [UIColor colorWithWhite:1.0 alpha:0.92], NSTextAlignmentLeft);
+        _percent = OITIDownloadListLabel(11, UIFontWeightSemibold, [UIColor colorWithWhite:1.0 alpha:0.9], NSTextAlignmentRight);
+        _detail = OITIDownloadListLabel(10, UIFontWeightMedium, [UIColor colorWithWhite:1.0 alpha:0.6], NSTextAlignmentLeft);
+        _separator = [[UIView alloc] init];
+        _separator.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.08];
+        for (UIView *view in @[_title, _percent, _detail, _separator]) [self addSubview:view];
+    }
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat w = self.bounds.size.width;
+    _title.frame = CGRectMake(0, 1, MAX(0, w - 68), 16);
+    _percent.frame = CGRectMake(w - 66, 1, 66, 16);
+    _detail.frame = CGRectMake(0, 18, w, 14);
+    _separator.frame = CGRectMake(0, kOITIRowHeight - 0.5, w, 0.5);
+}
+@end
+
+@implementation OITIDownloadExpandedView {
+    UILabel *_header;
+    UILabel *_percent;
+    UIImageView *_chevron;
+    UILabel *_more;
+    NSMutableArray<OITIDownloadRowLine *> *_rowLines;
+    NSArray<NSDictionary *> *_rows;
+}
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        _header = OITIDownloadListLabel(11, UIFontWeightSemibold, [UIColor colorWithWhite:1.0 alpha:0.9], NSTextAlignmentLeft);
+        _percent = OITIDownloadListLabel(11, UIFontWeightMedium, [UIColor colorWithWhite:1.0 alpha:0.9], NSTextAlignmentRight);
+        _more = OITIDownloadListLabel(11, UIFontWeightMedium, [UIColor colorWithWhite:1.0 alpha:0.6], NSTextAlignmentLeft);
+        _more.hidden = YES;
+        UIImage *chevronImage = [UIImage systemImageNamed:@"chevron.up"];
+        _chevron = [[UIImageView alloc] initWithImage:chevronImage];
+        _chevron.tintColor = [UIColor colorWithWhite:1.0 alpha:0.7];
+        _chevron.contentMode = UIViewContentModeScaleAspectFit;
+        _chevron.hidden = chevronImage == nil;
+        for (UIView *view in @[_header, _percent, _chevron, _more]) [self addSubview:view];
+        _rowLines = [NSMutableArray array];
+        _rows = @[];
+    }
+    return self;
+}
+
+// More than the limit: the 4 most-advanced rows plus the "+N more" line in the fifth slot.
+- (NSUInteger)visibleRowSlots {
+    return _rows.count > kOITIRowLimit ? 4 + 1 : _rows.count;
+}
+
+- (void)updateWithHeader:(NSString *)header percent:(NSString *)percent rows:(NSArray<NSDictionary *> *)rows {
+    _rows = rows ?: @[];
+    if (header.length && ![_header.text isEqualToString:header]) _header.text = header;
+    if (percent.length && ![_percent.text isEqualToString:percent]) _percent.text = percent;
+    NSUInteger limit = _rows.count > kOITIRowLimit ? 4 : _rows.count;
+    _more.hidden = _rows.count <= kOITIRowLimit;
+    if (_rows.count > kOITIRowLimit) {
+        NSString *moreText = [NSString stringWithFormat:@"+%lu more", (unsigned long)(_rows.count - 4)];
+        if (![_more.text isEqualToString:moreText]) _more.text = moreText;
+    }
+    while (_rowLines.count < limit) {
+        OITIDownloadRowLine *line = [[OITIDownloadRowLine alloc] initWithFrame:CGRectZero];
+        [_rowLines addObject:line];
+        [self addSubview:line];
+    }
+    while (_rowLines.count > limit) {
+        OITIDownloadRowLine *line = _rowLines.lastObject;
+        [_rowLines removeLastObject];
+        [line removeFromSuperview];
+    }
+    for (NSUInteger i = 0; i < limit; i++) {
+        NSDictionary *row = _rows[i];
+        OITIDownloadRowLine *line = _rowLines[i];
+        NSString *title = row[@"titleLine"];
+        if ([title isKindOfClass:[NSString class]] && ![line.title.text isEqualToString:title]) line.title.text = title;
+        NSString *percentText = row[@"percentText"];
+        if ([percentText isKindOfClass:[NSString class]] && ![line.percent.text isEqualToString:percentText]) line.percent.text = percentText;
+        NSString *detail = row[@"detailText"];
+        if ([detail isKindOfClass:[NSString class]] && ![line.detail.text isEqualToString:detail]) line.detail.text = detail;
+    }
+    [self setNeedsLayout];
+}
+
+- (CGFloat)heightForWidth:(CGFloat)width {
+    return kOITIExpandedTopPadding + kOITIExpandedHeaderHeight + kOITIExpandedGap
+         + [self visibleRowSlots] * kOITIRowHeight + kOITIExpandedBottomPadding;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat w = self.bounds.size.width;
+    CGFloat side = kOITIExpandedSidePadding;
+    CGFloat chevronW = _chevron.hidden ? 0.0 : 14.0;
+    _header.frame = CGRectMake(side, kOITIExpandedTopPadding, MAX(0, w - 2 * side - chevronW - 58), kOITIExpandedHeaderHeight);
+    _percent.frame = CGRectMake(w - side - chevronW - 58, kOITIExpandedTopPadding, 58, kOITIExpandedHeaderHeight);
+    _chevron.frame = CGRectMake(w - side - 11, kOITIExpandedTopPadding, 11, kOITIExpandedHeaderHeight);
+    CGFloat rowX = MAX(4.0, side - 4.0);
+    CGFloat rowW = MAX(0, w - 2 * rowX);
+    CGFloat y = kOITIExpandedTopPadding + kOITIExpandedHeaderHeight + kOITIExpandedGap;
+    for (OITIDownloadRowLine *line in _rowLines) {
+        line.frame = CGRectMake(rowX, y, rowW, kOITIRowHeight);
+        y += kOITIRowHeight;
+    }
+    if (!_more.hidden) {
+        _more.frame = CGRectMake(rowX, y + (kOITIRowHeight - 14) / 2.0, rowW, 14);
+    }
+}
+
+- (NSString *)bundleIDAtPoint:(CGPoint)p {
+    for (OITIDownloadRowLine *line in _rowLines) {
+        if (!CGRectContainsPoint(line.frame, p)) continue;
+        NSUInteger index = [_rowLines indexOfObject:line];
+        if (index >= _rows.count) return nil;
+        NSDictionary *row = _rows[index];
+        // Ending rows are inert (increment C gives them their holds); a running row opens its app.
+        if ([row[@"completed"] boolValue] || [row[@"cancelled"] boolValue]) return nil;
+        NSString *bundleID = row[@"bundleID"];
+        return [bundleID isKindOfClass:[NSString class]] && bundleID.length ? bundleID : nil;
+    }
+    return nil;
+}
+@end

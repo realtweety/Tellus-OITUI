@@ -70,13 +70,16 @@ struct DownloadProgressSettingsView: View {
                 Button("Start Test Download") {
                     preferences.post("com.wilburt.oiti/TestDownloadStart")
                 }
+                Button("Start 3 Test Downloads") {
+                    preferences.post("com.wilburt.oiti/TestDownloadMulti")
+                }
                 Button("Stop Test Download", role: .destructive) {
                     preferences.post("com.wilburt.oiti/TestDownloadStop")
                 }
             }, header: {
                 Text("Test Download")
             }, footer: {
-                Text("A simulated download for previewing the progress display and its limits. Show Download Progress must be on.")
+                Text("A simulated download for previewing the progress display and its limits. Show Download Progress must be on. The three-download version shows the expanded pill: tap the pill while they run. Stop ends every running test download.")
             })
 
             ResetThisPageSection(preferences: preferences, spec: [

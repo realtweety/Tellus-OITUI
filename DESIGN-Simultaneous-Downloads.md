@@ -1,6 +1,6 @@
 # DESIGN — Several simultaneous downloads (PLANS item 4, feature 1 of 7)
 
-**Status:** design written 24 Dec 2026, awaiting the owner's approval. The approach is his choice (option 1 of 3, approved 24 Dec 2026 with the sketch below). Decisions marked **[builder]** are mine, made to keep the design movable; the owner can veto any of them.
+**Status:** **approved by the owner, 24 Dec 2026** -- the approach (option 1 of 3, with the sketch below) and every **[builder]** decision in the Design section. The approach was his choice with the sketch; he then reviewed the flagged builder calls and approved all of them.
 
 ## Intent and why
 
@@ -79,7 +79,7 @@ Approaches considered and dropped: **stacked pills** (one pill per download — 
 
 **Updates while expanded** — the existing 0.5 s timer already drives `OITIDownloadsRefresh`; in the expanded state it refreshes the rows in place (and re-sizes the pill). Ending rows follow the holds above even while the list is open; a new download starting re-expands nothing on its own (the user's expanded state stays; the new download simply joins the list). **[builder]**
 
-**Test download, multi** — the test mechanism (`OITIFakeDownloadStart/Stop`, triggered from `OITI/Tweak.xm`) gains the ability to run several fakes at once with staggered sizes/speeds, including at least one fraction-only fake so the mixed byte/fraction snapshot mode is exercised — this is how the feature gets its device check. The exact trigger shape (a count on the existing trigger, or a second trigger) is settled in the plan. **[builder]**
+**Test download, multi** — the test mechanism (`OITIFakeDownloadStart/Stop`, triggered from `OITI/Tweak.xm`) gains the ability to run several fakes at once with staggered sizes/speeds, including at least one fraction-only fake so the mixed byte/fraction snapshot mode is exercised — this is how the feature gets its device check. The trigger shape, settled while building: a new Darwin notification `com.wilburt.oiti/TestDownloadMulti`, observed in `Tweak.xm` beside the existing single-download ones (stable code, not the pre-RC probe file), fired by a **"Start 3 Test Downloads"** button in Tellus > Download Progress; Stop ends every running test download. **[builder -- decided 24 Dec 2026]**
 
 **Logging** — level-1 `DOWNLOAD` lines for expand/collapse ("pill expanded: N rows", "element expanded: N rows") and for a row ending inside an expanded list; `DIAGNOSTICS.md` gains the lines when this ships.
 
@@ -97,3 +97,13 @@ Approaches considered and dropped: **stacked pills** (one pill per download — 
 ## What is left to the builder
 
 The plan (settled in the implementation plan, project style): the row view code and its two hosts (pill growth, element secondary swap), the chevron glyph, the multi-fake trigger shape, the refresh path for expanded state, the ending-row holds, and the DIAGNOSTICS lines. The aggregate maths, the snapshot and the queue are not touched.
+
+## Build plan (three increments, each CI-green and device-checkable)
+
+Tracer-bullet order: the first increment is end-to-end visible, the later ones extend it. Each increment is committed with its code (doc changes ride along, per the owner's 24 Dec rule that docs-only changes are not committed on their own), passes `tools/offline_check.sh`, builds in CI, installs on the owner's iPhone 8 Plus, and gets his eyes before the next starts.
+
+- **Increment A -- the Minimal pill expands, end to end.** The row view builder (one row from an `sDownloads` record: status glyph, app · file, its own percentage plus bytes/speed/ETA, or percentage plus state word in fraction mode); the expanded state on `OITIDownloadPill`; the chevron beside "N downloads" while 2+ downloads are tracked; tap grows the pill into the list, the chevron (or the aggregate area) collapses it; row tap opens the source app via `OITIOpenApp(bundleID)` (inert without a bundle id); rows refresh from the existing 0.5 s timer; and the multi-fake test trigger (several fakes, staggered sizes/speeds, at least one fraction-only) so the whole thing is visible on the test download. The Detailed look stays aggregate for now.
+- **Increment B -- the Detailed element expands the same way.** The chevron in the headline; tap swaps the element's secondary content (the bar+detail stack) to the list and back; the same row builder and row-tap behaviour; the stack card stays aggregate; a restyle while expanded presents collapsed.
+- **Increment C -- per-download endings, logging, acceptance.** Ending rows inside an expanded list (Done held ~3 s with `OITICheckBadgeView`, Cancelled ~1.6 s, then the row leaves; the last download's ending flow unchanged); the level-1 `DOWNLOAD` lines for expand/collapse/row endings and their `DIAGNOSTICS.md` entries; and the full acceptance walkthrough -- the six points above, the single-download regression pass, and the Reduce Motion check.
+
+Way back: every increment is additive beside the existing single-download paths -- reverting an increment restores today's behaviour exactly (git revert; the feature has no data or settings migration anywhere).
