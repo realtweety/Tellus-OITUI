@@ -4,11 +4,13 @@
 // answers, on the real phone, WHICH Focus signal a rule can trust. Installed only at DiagnosticsLevel >= 1 (a
 // normal install runs none of it), never in safe mode. The questions it answers:
 //
-//   NOTIFY   do the candidate change signals fire on a real iOS 16 Focus toggle? Two distributed-center names
-//            (_NSDoNotDisturbEnabledNotification / _NSDoNotDisturbDisabledNotification, the bus Control Center
-//            and the macOS Focus tooling use) and four Darwin names (com.apple.donotdisturb.enabled,
+//   NOTIFY   do the candidate change signals fire on a real iOS 16 Focus toggle? The four Darwin names from
+//            the community research (com.apple.donotdisturb.enabled,
 //            com.apple.notificationcenter.dnd.state.changed, com.apple.focus.assertion.state.changed,
-//            com.apple.focus.status.changed). Every arrival is logged with its bus and name.
+//            com.apple.focus.status.changed). Every arrival is logged with its name. (The distributed-center
+//            names -- _NSDoNotDisturbEnabled/DisabledNotification -- are macOS-only: the iOS SDK does not
+//            declare CFNotificationCenterGetDistributedCenter, which the first spike build proved at compile
+//            time; on iOS the Darwin bus is the cross-process channel.)
 //   STATE    is -[DNDState isActive] (the hook Shake2Toggle proved exists) called in SpringBoard, how often, and
 //            with what value? The hook caches the latest value; the log is rate-limited (the first 20 calls, then
 //            every 100th) so a chatty caller cannot flood the log, and every call is counted.
@@ -69,16 +71,7 @@ static void OITIFocusProbeInstallDNDStateHook(void) {
     [sLog logLevel:1 tag:@"FOCUS" format:@"STATE hook installed (-[DNDState isActive]; logged: first 20 calls, then every 100th)"];
 }
 
-// ---- NOTIFY: the distributed-center callback (a C function, so the name comes in as an argument) ----------
-
-static void OITIFocusProbeDistributedCallback(CFNotificationCenterRef center, void *observer,
-                                              CFNotificationName name, const void *object, CFDictionaryRef userInfo) {
-    @try {
-        [sLog logLevel:1 tag:@"FOCUS" format:@"NOTIFY (distributed): %@ arrived", (__bridge NSString *)name];
-    } @catch (NSException *exception) {
-        // Never fatal.
-    }
-}
+// ---- NOTIFY: the Darwin observers log through OITCore's helper (see Install below) --------------------------
 
 // ---- SWEEP: what exists on this build ----------------------------------------------------------------------
 
@@ -154,13 +147,8 @@ void OITIFocusProbeRunSweep(NSString *when) {
 
 void OITIFocusProbeInstall(void) {
     @try {
-        // The distributed-center observers (the Focus-change bus Control Center uses; see the design doc, section 2).
-        CFNotificationCenterRef distributed = CFNotificationCenterGetDistributedCenter();
-        CFNotificationCenterAddObserver(distributed, NULL, OITIFocusProbeDistributedCallback,
-                                        CFSTR("_NSDoNotDisturbEnabledNotification"), NULL, CFNotificationSuspensionBehaviorHold);
-        CFNotificationCenterAddObserver(distributed, NULL, OITIFocusProbeDistributedCallback,
-                                        CFSTR("_NSDoNotDisturbDisabledNotification"), NULL, CFNotificationSuspensionBehaviorHold);
-        // The Darwin observers, through the project's own helper (OITCore's OITNotifications.m).
+        // The Darwin observers, through the project's own helper (OITCore's OITNotifications.m). The distributed
+        // center is not an option on iOS: the SDK does not declare it (see the header comment).
         for (NSString *name in @[ @"com.apple.donotdisturb.enabled",
                                   @"com.apple.notificationcenter.dnd.state.changed",
                                   @"com.apple.focus.assertion.state.changed",
@@ -175,7 +163,7 @@ void OITIFocusProbeInstall(void) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
             OITIFocusProbeRunSweep(@"launch+3s");
         });
-        [sLog logLevel:1 tag:@"FOCUS" format:@"focus probe installed (2 distributed + 4 darwin observers; DNDState hook; sweep on touch /tmp/OITIFocusProbe.trigger)"];
+        [sLog logLevel:1 tag:@"FOCUS" format:@"focus probe installed (4 darwin observers; DNDState hook; sweep on touch /tmp/OITIFocusProbe.trigger)"];
     } @catch (NSException *exception) {
         [sLog logLevel:1 tag:@"FOCUS" format:@"focus probe install raised %@ (never fatal)", exception.name];
     }
