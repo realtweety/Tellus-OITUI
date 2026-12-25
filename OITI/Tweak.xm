@@ -197,7 +197,7 @@
 #import "Shared/OITIMobileGestalt.h"
 
 
-extern NSString * const kOITIBuildTag = @"OITI-exp-2026-12-25-c";
+extern NSString * const kOITIBuildTag = @"OITI-exp-2026-12-25-d";
 static NSString * const kOITIPrefsChangedNotification = @"com.wilburt.oiti/PrefsChanged";
 static NSString * const kOITIClearSafeModeNotification = @"com.wilburt.oiti/ClearSafeMode";
 static NSString * const kOITIRespringNotification = @"com.wilburt.oiti/Respring";
@@ -352,6 +352,9 @@ static void OITIHandleTellusDiagnosticsRequest(void) {
         }
         if (sLog.enabled && sLog.level >= 2) {
             OITIInstallContentResearchHooks();   // log only; installed after the diagnostic hooks so it wraps them
+        }
+        if (sLog.enabled && sLog.level >= 1) {
+            OITIFocusProbeInstall();   // log only: the Focus detection spike (DESIGN-Focus-Aware-Rules.md section 3)
         }
         OITIInstallIslandNotificationHooks();
         if (islandQueuingEnabled) {

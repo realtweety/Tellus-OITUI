@@ -19,6 +19,8 @@ static NSString * const kOITIPoCTriggerPath = @"/tmp/OITIPoC.trigger";
 // 0.5.0 dev tools (DESIGN-Simultaneous-Downloads.md): remote test hooks for the download expansion.
 static NSString * const kOITITestDownloadsTriggerPath = @"/tmp/OITITestDownloads.trigger";
 static NSString * const kOITIDownloadExpandTriggerPath = @"/tmp/OITIDownloadExpand.trigger";
+// 0.5.0 feature 2 (DESIGN-Focus-Aware-Rules.md section 3): the Focus probe's on-demand sweep.
+static NSString * const kOITIFocusProbeTriggerPath = @"/tmp/OITIFocusProbe.trigger";
 static NSString * const kOITIInstallDumpNotification = @"com.wilburt.oiti/InstallDump";
 static NSString * const kOITIInstallDumpTriggerPath = @"/tmp/OITIInstallDump.trigger";
 static int64_t sLastInstallTriggerMtimeNs = 0;
@@ -40,6 +42,7 @@ static int64_t OITITriggerFileMtimeNs(void) {
 static int64_t sLastPoCTriggerMtimeNs = 0;
 static int64_t sLastTestDownloadsMtimeNs = 0;
 static int64_t sLastDownloadExpandMtimeNs = 0;
+static int64_t sLastFocusProbeMtimeNs = 0;
 
 // Polls the trigger file once a second, but only while diagnostics are on (DiagnosticsLevel >= 1), so a normal
 // install runs no timer at all. Detects by modification time, never deletes (/tmp is sticky).
@@ -211,6 +214,7 @@ void OITIUpdateDumpTrigger(void) {
         sLastScreenshotProbeMtimeNs = OITIFileMtimeNs(kOITIScreenshotProbeTriggerPath);
         sLastTestDownloadsMtimeNs = OITIFileMtimeNs(kOITITestDownloadsTriggerPath);
         sLastDownloadExpandMtimeNs = OITIFileMtimeNs(kOITIDownloadExpandTriggerPath);
+        sLastFocusProbeMtimeNs = OITIFocusProbeMtimeNs(kOITIFocusProbeTriggerPath);
         sDumpTriggerTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
         dispatch_source_set_timer(sDumpTriggerTimer,
                                   dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC),
@@ -247,10 +251,16 @@ void OITIUpdateDumpTrigger(void) {
                 sLastDownloadExpandMtimeNs = expandMtime;
                 OITIDownloadElementDebugToggle();
             }
+            int64_t focusMtime = OITIFileMtimeNs(kOITIFocusProbeTriggerPath);
+            if (focusMtime != 0 && focusMtime != sLastFocusProbeMtimeNs) {
+                sLastFocusProbeMtimeNs = focusMtime;
+                OITIFocusProbeRunSweep(@"trigger-file");
+            }
         });
         dispatch_resume(sDumpTriggerTimer);
         [sLog logLevel:1 tag:@"DUMP" format:@"trigger polling started (touch %@ for a dump, %@ for the hello element, %@ for the install dump)", kOITIDumpTriggerPath, kOITIPoCTriggerPath, kOITIInstallDumpTriggerPath];
         [sLog logLevel:1 tag:@"DOWNLOAD" format:@"trigger polling started (touch %@ for three test downloads, %@ to toggle the detailed element's expanded list)", kOITITestDownloadsTriggerPath, kOITIDownloadExpandTriggerPath];
+        [sLog logLevel:1 tag:@"FOCUS" format:@"trigger polling started (touch %@ for the Focus probe sweep)", kOITIFocusProbeTriggerPath];
     } else if (!wanted && sDumpTriggerTimer) {
         dispatch_source_cancel(sDumpTriggerTimer);
         sDumpTriggerTimer = nil;

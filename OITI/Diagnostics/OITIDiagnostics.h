@@ -20,6 +20,10 @@ void OITIRunInstallDump(NSString *reason);
 // OITIContentResearch.xm (Round 1 of the Island content research; log only, DiagnosticsLevel 2)
 void OITIInstallContentResearchHooks(void);
 
+// OITIFocusProbe.xm (the Focus/DND detection spike; log only, DiagnosticsLevel 1; DESIGN-Focus-Aware-Rules.md section 3)
+void OITIFocusProbeInstall(void);
+void OITIFocusProbeRunSweep(NSString *when);
+
 // OITIDumpTriggers.xm
 void OITIUpdateDumpTrigger(void);
 void OITIObserveDumpNotification(void);
