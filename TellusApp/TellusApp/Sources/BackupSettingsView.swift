@@ -106,6 +106,9 @@ private let kRules: [String: SettingRule] = [
 
 // MARK: - Export
 
+// @MainActor: the exporter builds a PreferenceStore (a @MainActor class), and the View protocol's own
+// isolation does not extend to a separate enum -- the CI build proved it (the first failure of this file).
+@MainActor
 private enum BackupExporter {
     static func makeData() -> Data? {
         let store = PreferenceStore(domain: .insula)
@@ -182,12 +185,9 @@ struct BackupSettingsView: View {
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
             switch result {
-            case .success(let urls):
-                // The importer's completion always carries an array (allowsMultipleSelection), single or not.
-                guard let url = urls.first else {
-                    statusText = "Import failed: no file was chosen."
-                    return
-                }
+            case .success(let url):
+                // Single selection (the default) hands back a single URL; the multiple-selection variant is
+                // the one that carries an array. The CI build proved the single-URL shape for this call.
                 guard url.startAccessingSecurityScopedResource() else {
                     statusText = "Import failed: the file could not be opened."
                     return
