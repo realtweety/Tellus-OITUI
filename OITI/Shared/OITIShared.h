@@ -111,6 +111,7 @@ extern BOOL islandNotificationsHideBanner;
 extern BOOL sIslandNotificationStackEnabled;
 extern CGFloat sIslandNoticeDuration;
 extern BOOL islandQueuingEnabled;   // the "Insula Queuing System" drop rules (IslandContent/OITIContentRules.xm); off by default, off in Apple Mode
+extern NSArray<NSString *> *sIslandSuppressedApps;   // rule pair 2 (DESIGN-Rule-Pairs.md): bundle ids whose notifications stay off the Island; empty by default, live via preferencesChanged
 extern NSString *islandMusicAppBundleID;   // phase 4: the music app the user chose for the AirPods prompt (IslandMusicAppBundleID); empty = none chosen
 
 // The MobileGestalt cache location and keys (defined in Shared/OITIState.xm). The startup self-check (Safety/) and

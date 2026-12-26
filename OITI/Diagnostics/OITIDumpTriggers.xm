@@ -9,6 +9,7 @@
 #import "Diagnostics/OITIDiagnostics.h"
 #import "DownloadProgress/OITIDownloadProgress.h"
 #import "IslandNotifications/OITIIslandNotifications.h"
+#import "IslandContent/OITIContentQueue.h"
 #import <objc/runtime.h>
 #import <mach/mach_time.h>
 #import <string.h>
@@ -205,6 +206,30 @@ static void OITIRunScreenshotCaptureProbe(NSString *reason) {
     });
 }
 
+// ---- Pair 2 device check (DESIGN-Rule-Pairs.md): a test notice through the REAL queue path -----------------
+// Touch /tmp/OITINotice.trigger -- optionally with the bundle id to enqueue as the file's content (empty
+// content = com.oiti.test-notice). Unlike the PoC trigger (which deliberately bypasses the queue, per the
+// phase-3 decision), this goes through enqueueNotificationWithInfo:, so the pair 1 rule machinery AND the
+// pair 2 suppression are verifiable remotely: with the bundle id on the suppression list, expect a
+// "notice held back" line and no element; without it, expect the notice to present.
+static NSString * const kOITITestNoticeTriggerPath = @"/tmp/OITINotice.trigger";
+static int64_t sLastTestNoticeMtimeNs = 0;
+
+static void OITIRunTestNotice(void) {
+    @try {
+        NSString *content = [NSString stringWithContentsOfFile:kOITITestNoticeTriggerPath encoding:NSUTF8StringEncoding error:nil];
+        NSString *bundleID = [content stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (!bundleID.length) bundleID = @"com.oiti.test-notice";
+        NSDictionary *info = @{ @"bundleID": bundleID, @"appName": @"Test Notice", @"title": @"Test notice",
+                                @"message": @"Insula 0.5.0 device check" };
+        [sLog logLevel:1 tag:@"NOTIF" format:@"test notice trigger: enqueuing for %@ through the real queue path", bundleID];
+        BOOL shown = [[OITIContentQueue sharedQueue] enqueueNotificationWithInfo:info];
+        [sLog logLevel:1 tag:@"NOTIF" format:@"test notice trigger: enqueue returned %d (0 = held back by the suppression list or failed -- see the RULES line)", shown];
+    } @catch (NSException *exception) {
+        [sLog logLevel:1 tag:@"NOTIF" format:@"test notice trigger: raised %@ (never fatal)", exception.name];
+    }
+}
+
 void OITIUpdateDumpTrigger(void) {
     BOOL wanted = sLog.enabled && sLog.level >= 1;
     if (wanted && !sDumpTriggerTimer) {
@@ -215,6 +240,7 @@ void OITIUpdateDumpTrigger(void) {
         sLastTestDownloadsMtimeNs = OITIFileMtimeNs(kOITITestDownloadsTriggerPath);
         sLastDownloadExpandMtimeNs = OITIFileMtimeNs(kOITIDownloadExpandTriggerPath);
         sLastFocusProbeMtimeNs = OITIFileMtimeNs(kOITIFocusProbeTriggerPath);
+        sLastTestNoticeMtimeNs = OITIFileMtimeNs(kOITITestNoticeTriggerPath);
         sDumpTriggerTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
         dispatch_source_set_timer(sDumpTriggerTimer,
                                   dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC),
@@ -256,11 +282,17 @@ void OITIUpdateDumpTrigger(void) {
                 sLastFocusProbeMtimeNs = focusMtime;
                 OITIFocusProbeRunSweep(@"trigger-file");
             }
+            int64_t noticeMtime = OITIFileMtimeNs(kOITITestNoticeTriggerPath);
+            if (noticeMtime != 0 && noticeMtime != sLastTestNoticeMtimeNs) {
+                sLastTestNoticeMtimeNs = noticeMtime;
+                OITIRunTestNotice();
+            }
         });
         dispatch_resume(sDumpTriggerTimer);
         [sLog logLevel:1 tag:@"DUMP" format:@"trigger polling started (touch %@ for a dump, %@ for the hello element, %@ for the install dump)", kOITIDumpTriggerPath, kOITIPoCTriggerPath, kOITIInstallDumpTriggerPath];
         [sLog logLevel:1 tag:@"DOWNLOAD" format:@"trigger polling started (touch %@ for three test downloads, %@ to toggle the detailed element's expanded list)", kOITITestDownloadsTriggerPath, kOITIDownloadExpandTriggerPath];
         [sLog logLevel:1 tag:@"FOCUS" format:@"trigger polling started (touch %@ for the Focus probe sweep)", kOITIFocusProbeTriggerPath];
+        [sLog logLevel:1 tag:@"NOTIF" format:@"trigger polling started (touch %@ to enqueue a test notice through the real queue path; the file's content is the bundle id)", kOITITestNoticeTriggerPath];
     } else if (!wanted && sDumpTriggerTimer) {
         dispatch_source_cancel(sDumpTriggerTimer);
         sDumpTriggerTimer = nil;

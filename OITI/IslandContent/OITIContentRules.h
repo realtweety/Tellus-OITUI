@@ -28,4 +28,10 @@ void OITIContentRulesInstallHooks(void);
 // charging element for good. A no-op when the setting is off, in safe mode, or when nothing matches.
 void OITIContentRulesNoticeAboutToPresent(void);
 
+// Rule pair 2 (DESIGN-Rule-Pairs.md): YES when the notice's bundle id is on the owner's suppression list --
+// the queue checks this BEFORE the rule table, so a suppressed notice never presents and never triggers the
+// yields either. Under the queuing master switch; Apple Mode forces the switch off, so the list is inert
+// there and preserved for when it returns. Nil-safe (a notice without a bundle id is never suppressed).
+BOOL OITIContentRulesSuppressesNotification(NSString * _Nullable bundleID);
+
 NS_ASSUME_NONNULL_END

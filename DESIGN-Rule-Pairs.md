@@ -31,9 +31,28 @@ The rule table (`OITI/IslandContent/OITIContentRules.xm`) is the machinery; pair
 - **Re-show:** after `dropForGood` on a timer/now-playing element and the notice ends, does Apple re-register (does the chip come back)? Round 2 proved "Apple does not re-register while the trigger persists" for charging; the re-show path after the trigger ends is unproven for these types. If a chip never comes back, the toggle stays the owner's informed choice — or gets reverted.
 - **Hotspot on this phone:** whether the hotspot element registers at all on the 8 Plus (the matcher came from the research's vocabulary; the production rule is only as good as the registrations it sees). The level-1 log answers it passively: the type appears in a drop line or it never does.
 
-## Pair 2 — per-app Island suppression (stub — designed when its turn comes)
+## Pair 2 — per-app Island suppression (designed and built in this pass)
 
-Shape sketch: trigger (a); condition: the notice's bundleID is on the owner's suppression list (a Tellus app picker — the `LSApplicationWorkspace` pattern the music-app picker proved); action: the Insula notice is not presented; stock behaviour is untouched (the standing rule). Open questions to settle at design time: what "suppressed" means for the stock banner path (it should mean nothing — Insula's own content only), what happens to a notice already on screen when its app gets suppressed, and the Tellus list UX.
+**Shape.** A list of apps the owner suppresses (Tellus picker). When a notification whose `bundleID` is on the list reaches the queue, the Insula notice is **not presented**: `enqueueNotificationWithInfo:` returns NO without presenting, which the existing contract already handles correctly — `OITIHandleBannerRequest` fades the stock banner only "when our element really went up, so a failure never swallows a notification", so a suppressed notice leaves the stock banner exactly as stock. Insula's own content only; Apple's handling is untouched (the standing rule).
+
+**Builder decisions (marked for the owner's veto):**
+
+1. **Gate**: the suppression check runs under `islandQueuingEnabled` — the pairs are the queuing system's package (the owner's framing for pair 1: "included and always on when the 'Use Queuing System' toggle is on"), so pair 2 lives under the same switch. Apple Mode forces queuing off ⇒ inert; the stored list is preserved (like `IslandMusicAppBundleID`). Safe mode: no hooks, inert.
+2. **Storage**: prefs key `IslandSuppressedApps` — an **array of bundle-id strings**, unset/empty = nothing suppressed. Both stores support it natively (OITCore's `objectForKey:` returns the array; Tellus's `write` takes `CFPropertyList`, arrays included) — decided after checking both APIs; the read is defensive (isKindOfClass, non-strings ignored). A joined string was the alternative; the array is the cleaner plist citizen and serialises naturally for the export/import feature.
+3. **Check placement**: inside `enqueueNotificationWithInfo:`, **before** the rule-table evaluation — a suppressed notice never reaches `OITIContentRulesNoticeAboutToPresent`, so a suppressed app's notice also never triggers the yield rules (nothing presents ⇒ nothing to yield for). The check is `OITIContentRulesSuppressesNotification(bundleID)` in the rules file (the home of content policy), with a level-1 line: `notice held back: <bundleID> is on the suppression list`.
+4. **Live**: the list is read into a global by `preferencesChanged`; the check reads the global at evaluation — no respring for list changes (the queue master switch still needs one, as before).
+5. **In-flight notices** when an app gets suppressed: they run out their natural timeout — no yanking (the least surprising behaviour; the queue's existing removal paths own the moment).
+6. **Downloads are orthogonal**: the app list suppresses *notifications*; the download element keeps its own source switches (feature 1's `DownloadAppStoreEnabled` / `DownloadBrowserEnabled`). A "suppress an app's download display" pair can come later — one pair at a time.
+7. **Tellus**: a `Suppressed Apps` NavigationLink in the Insula Queuing System section (count badge) opening a multi-select picker — the music-app picker's proven app enumeration (`LSApplicationWorkspace`, `com.apple.*` filtered, icons, search) with checkmarks instead of radio choice; each tick writes the array immediately. Reset-This-Page removes the key (= empty list). The section footer gains one sentence describing the pair. "Needs Insula 0.5.0 or later."
+8. **Device trigger folded into this increment**: `/tmp/OITINotice.trigger` enqueues a test notice **through the real queue path** (`enqueueNotificationWithInfo:`), so the whole notification path — pair 1's rule machinery and pair 2's suppression — becomes remotely verifiable without the owner's finger: the trigger file's content is the bundle id (empty content = `com.oiti.test-notice`). Set the list remotely to include that id ⇒ expect the held-back line and no element; clear it ⇒ expect presentation. (The PoC trigger deliberately stays unrouted through the queue, per the phase-3 decision — this is a new, separate trigger.)
+
+**Acceptance (device check — fully remote for the core):**
+
+- List contains the trigger's bundle id ⇒ `notice held back` in the log, no element, no banner-fade change; list empty ⇒ the notice presents (and, with a timer running, pair 1's drop line appears — the partial remote check of pair 1; the timer re-show observation stays on the finger-list).
+- Remote pref writes need the PrefsChanged Darwin notification or a respring to reach Insula — whichever the phone's tooling allows (established during the check).
+- Tellus picker: mechanics (enumerate, filter, search, tick, persist, count) verified from the app side; the look gets the owner's eyes.
+
+**Way back.** Empty the list ⇒ stock Insula notification behaviour. The code change is additive (one check in the queue, one function in the rules, one global, one prefs read, the Tellus picker, the trigger).
 
 ## Pair 3 — quiet hours, Focus-lite (stub — designed when its turn comes)
 

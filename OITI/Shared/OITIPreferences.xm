@@ -117,6 +117,17 @@ void preferencesChanged(void) {
     islandNotificationsEnabled = [sOITIPreferences boolForKey:@"islandNotificationsEnabled" default:NO];
     islandNotificationsHideBanner = [sOITIPreferences boolForKey:@"islandNotificationsHideBanner" default:NO];
     islandQueuingEnabled = [sOITIPreferences boolForKey:@"islandQueuingEnabled" default:NO];
+    // Rule pair 2 (DESIGN-Rule-Pairs.md): the apps whose notifications stay off the Island. A stored list,
+    // not a toggle: empty/unset means nothing is suppressed. The read is defensive -- a malformed value
+    // (not an array, or non-string entries) degrades to the entries that are valid, never to a crash.
+    id suppressedRaw = [sOITIPreferences objectForKey:@"IslandSuppressedApps" default:nil];
+    NSMutableArray<NSString *> *suppressed = [NSMutableArray array];
+    if ([suppressedRaw isKindOfClass:[NSArray class]]) {
+        for (id value in (NSArray *)suppressedRaw) {
+            if ([value isKindOfClass:[NSString class]] && [(NSString *)value length]) [suppressed addObject:value];
+        }
+    }
+    sIslandSuppressedApps = [suppressed copy];
     // Phase 4: the music app the user chose for the AirPods prompt. A stored choice, not a customisation
     // toggle, so Apple Mode does not clear it -- Rule 2 is gated by islandQueuingEnabled (forced off in Apple
     // Mode), so the prompt stays off there while the choice is preserved for when it is turned back on.

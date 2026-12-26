@@ -47,6 +47,11 @@
 
 - (BOOL)enqueueNotificationWithInfo:(NSDictionary<NSString *, NSString *> *)info
 {
+    // Rule pair 2 (DESIGN-Rule-Pairs.md): an app on the owner's suppression list keeps its notifications off
+    // the Island. Checked before the rule table, so a suppressed notice never triggers the yields either;
+    // returning NO is the queue's existing "not presented" contract -- OITIHandleBannerRequest then leaves
+    // the stock banner alone ("only fade the stock banner when our element really went up").
+    if (OITIContentRulesSuppressesNotification(info[@"bundleID"])) return NO;
     // Phase 3: an Insula notification is about to present, so the drop rules get their chance to act (Rule 1
     // cancels a registered charging element). A no-op unless islandQueuingEnabled is on; it never blocks or
     // changes the presentation below.

@@ -83,13 +83,13 @@ static BOOL TellusIsSystemApp(NSString *bundleID)
 // Every non-system app, sorted by display name. System apps (bundle id starts with com.apple.) are filtered
 // out -- see TellusIsSystemApp.
 //
-// THREADING: the music-app picker calls this OFF the main thread (it can take a moment), so this must touch
+// THREADING: the app pickers call this OFF the main thread (it can take a moment), so this must touch
 // nothing that is main-thread-only. Launch Services (LSApplicationWorkspace) and Foundation (NSBundle) are
 // thread-safe and used here; UIKit is NOT. That is why this enumerates bundle ids and names only and does not
 // load app icons: icons come from UIKit ([UIScreen mainScreen].scale and the private
 // [UIImage _applicationIconImageForBundleIdentifier:...]), and calling UIKit off the main thread corrupts the
-// heap. The picker loads icons separately, on the main thread, via TellusAppIcon above.
-NSArray<TellusAppInfo *> *TellusInstalledApps(void)
+// heap. The pickers load icons separately, on the main thread, via TellusAppIcon above.
+static NSArray<TellusAppInfo *> *TellusEnumerateApps(BOOL includeSystemApps)
 {
     Class workspaceClass = NSClassFromString(@"LSApplicationWorkspace");
     if (!workspaceClass) return @[];
@@ -123,11 +123,24 @@ NSArray<TellusAppInfo *> *TellusInstalledApps(void)
             name = TellusAppDisplayName(app, bundleID);
         }
         if (!bundleID.length) continue;           // no bundle id: nothing to store or launch, skip it
-        if (TellusIsSystemApp(bundleID)) continue; // Apple's apps/services are noise here; keep real apps only
+        if (!includeSystemApps && TellusIsSystemApp(bundleID)) continue; // the music picker keeps real apps only; the suppression list can name an Apple app (DESIGN-Rule-Pairs.md)
         [result addObject:[[TellusAppInfo alloc] initWithBundleIdentifier:bundleID displayName:(name ?: bundleID) icon:nil]];
     }
     [result sortUsingComparator:^NSComparisonResult(TellusAppInfo *a, TellusAppInfo *b) {
         return [a.displayName localizedCaseInsensitiveCompare:b.displayName];
     }];
     return result;
+}
+
+// Every non-system app, sorted by display name (see the enumerator's comments).
+NSArray<TellusAppInfo *> *TellusInstalledApps(void)
+{
+    return TellusEnumerateApps(NO);
+}
+
+// Rule pair 2 (DESIGN-Rule-Pairs.md): every installed app INCLUDING system apps -- the suppression list can
+// name an Apple app too (the owner's noisy sources include HIPCharge, com.apple.powerui.smartcharging).
+NSArray<TellusAppInfo *> *TellusAllInstalledApps(void)
+{
+    return TellusEnumerateApps(YES);
 }

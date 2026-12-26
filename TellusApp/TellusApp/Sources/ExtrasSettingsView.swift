@@ -23,16 +23,23 @@ struct ExtrasSettingsView: View {
                 } label: {
                     Label("Music App", systemImage: "music.note")
                 }
+                NavigationLink {
+                    SuppressedAppsPickerView()
+                } label: {
+                    Label(suppressedCount > 0 ? "Suppressed Apps (\(suppressedCount))" : "Suppressed Apps",
+                          systemImage: "bell.slash")
+                }
             } header: {
                 Text("Insula Queuing System")
             } footer: {
-                Text("An opinionated queuing system for Apple's Dynamic Island events and Insula's Dynamic Island events. Turning this on or off needs a respring. With it on, Apple's charging, timer, now-playing and hotspot elements yield to Insula notices (Insula 0.5.0 or later): when a notice comes up, those elements are cleared from the Island for it.")
+                Text("An opinionated queuing system for Apple's Dynamic Island events and Insula's Dynamic Island events. Turning this on or off needs a respring. With it on, Apple's charging, timer, now-playing and hotspot elements yield to Insula notices (Insula 0.5.0 or later): when a notice comes up, those elements are cleared from the Island for it. Apps chosen under Suppressed Apps keep their notifications off the Island (Insula 0.5.0 or later).")
             }
 
             ResetThisPageSection(preferences: preferences, spec: [
                 ("islandQueuingEnabled", false),      // Root.plist default; the toggle's footer says a respring applies it
                 ("ExtrasDoubleTapOpensTellus", nil),  // no plist default: removing is off, the code's default
                 ("IslandMusicAppBundleID", nil),      // no plist default: removing is None (the picker's empty choice)
+                ("IslandSuppressedApps", nil),         // rule pair 2: removing is an empty list -- nothing suppressed
             ])
         }
         .navigationTitle("Extras")
@@ -55,5 +62,10 @@ struct ExtrasSettingsView: View {
             get: { preferences.bool(forKey: "islandQueuingEnabled", default: false) },
             set: { _ = preferences.write(["islandQueuingEnabled": NSNumber(value: $0)]) }
         )
+    }
+
+    // Rule pair 2 (DESIGN-Rule-Pairs.md): the row shows the count so the list's size is visible at a glance.
+    private var suppressedCount: Int {
+        (preferences.snapshot["IslandSuppressedApps"] as? [String])?.count ?? 0
     }
 }

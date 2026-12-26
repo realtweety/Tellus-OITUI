@@ -263,3 +263,18 @@ void OITIContentRulesNoticeAboutToPresent(void)
     // Rule 2 (AirPods) has its own trigger type ("an Apple element registered"), wired in
     // OITIContentRulesNoteRegistration -- it is not evaluated here.
 }
+
+// Rule pair 2 (DESIGN-Rule-Pairs.md): the owner's suppression list. A notice whose bundle id is on the list
+// never reaches the Island: the queue checks this before the rule table, so a suppressed notice also never
+// triggers the yields (nothing presents => nothing to yield for). Under the queuing master switch like the
+// rest of the pairs; Apple Mode forces the switch off, so the list is inert there and preserved for when it
+// returns. The list itself is read defensively by preferencesChanged (a malformed value degrades to the
+// entries that are valid).
+BOOL OITIContentRulesSuppressesNotification(NSString *bundleID)
+{
+    if (!islandQueuingEnabled) return NO;
+    if (!bundleID.length) return NO;
+    if (![sIslandSuppressedApps containsObject:bundleID]) return NO;
+    [sLog logLevel:1 tag:@"RULES" format:@"notice held back: %@ is on the suppression list", bundleID];
+    return YES;
+}
