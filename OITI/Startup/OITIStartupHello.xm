@@ -84,25 +84,49 @@ OITIStartupVideoView *OITIBuildStartupVideoView(void) {
 }
 
 // ---- The code-drawn startup animation variants (0.5.0 feature 4, DESIGN-Startup-Variants.md) ----------------
-// Pulse, Wave and Bloom: the same lifetime contract as the clip view -- a duration, a start, one finish --
-// drawn with Core Animation, no assets and no player. Every variant's end state is an empty black card (each
-// animated property returns to its invisible initial state when its animation ends), so the end-hold looks
-// exactly like the clip's black frame. The card chrome matches the video view (black, continuous 24 pt
-// corners, the familiar 260x146 frame) so swapping the variant never changes the card's shape.
+// Pulse, Wave and Bloom -- refined 26 Dec 2026 on the owner's feedback ("could use some work"). Every variant
+// now has real motion craft: eased curves instead of linear, a soft glow so they are actually SEEN (the Ripple
+// lesson -- subtle is invisible), secondary motion (emitted rings, a trailing shimmer) for a finished feel, and
+// a gentle settle so each ends on an empty black card (the end-hold then looks exactly like the clip's black
+// frame). The card chrome matches the video view (black, continuous 24 pt corners, the familiar 260x146 frame).
 
 static NSTimeInterval OITIStartupVariantDuration(NSString *variant) {
-    if ([variant isEqualToString:@"pulse"]) return 3.2;
-    if ([variant isEqualToString:@"wave"]) return 2.8;
-    if ([variant isEqualToString:@"bloom"]) return 3.0;
+    if ([variant isEqualToString:@"pulse"]) return 3.4;
+    if ([variant isEqualToString:@"wave"]) return 2.9;
+    if ([variant isEqualToString:@"bloom"]) return 3.2;
     return 0;
+}
+
+// A soft white outer glow on a layer (a zero-offset shadow). Animating shadowOpacity pulses the glow; the
+// shadow scales with the layer's transform, so a swelling orb swells its glow too.
+static void OITIGlowOnLayer(CALayer *layer, CGFloat radius) {
+    layer.shadowColor = [UIColor colorWithWhite:1.0 alpha:1.0].CGColor;
+    layer.shadowRadius = radius;
+    layer.shadowOffset = CGSizeZero;
+    layer.shadowOpacity = 0.0;
+}
+
+// A stroked circle centred on a point, invisible until animated -- the rings Pulse and Bloom emit.
+static CAShapeLayer *OITIRingAtCenter(CGFloat diameter, CGFloat lineWidth, CGFloat alpha) {
+    CAShapeLayer *ring = [CAShapeLayer layer];
+    ring.frame = CGRectMake(-diameter / 2.0, -diameter / 2.0, diameter, diameter);
+    ring.path = [UIBezierPath bezierPathWithOvalInRect:ring.bounds].CGPath;
+    ring.strokeColor = [UIColor colorWithWhite:1.0 alpha:alpha].CGColor;
+    ring.lineWidth = lineWidth;
+    ring.fillColor = [UIColor clearColor].CGColor;
+    ring.opacity = 0.0;
+    ring.anchorPoint = CGPointMake(0.5, 0.5);
+    return ring;
 }
 
 @implementation OITIStartupAnimationView {
     NSString *_variant;
-    CALayer *_dot;               // pulse
-    CAGradientLayer *_band;      // wave
-    CAShapeLayer *_ring1;        // bloom
-    CAShapeLayer *_ring2;
+    CALayer *_orb;                          // pulse: the breathing glowing orb
+    CAShapeLayer *_pulseRing1, *_pulseRing2; // pulse: the rings it emits on each breath
+    CAGradientLayer *_waveBand;             // wave: the luminous sweeping band (bright core + soft halo)
+    CAGradientLayer *_waveShimmer;          // wave: the thinner, faster trailing shimmer
+    CAShapeLayer *_bloomCenter;             // bloom: the flaring centre
+    CAShapeLayer *_bloomRing1, *_bloomRing2, *_bloomRing3; // bloom: the expanding rings
     BOOL _finished;
     BOOL _started;
 }
@@ -118,94 +142,170 @@ static NSTimeInterval OITIStartupVariantDuration(NSString *variant) {
     self.isAccessibilityElement = NO;
     CGPoint center = CGPointMake(130.0, 73.0);
     if ([_variant isEqualToString:@"pulse"]) {
-        _dot = [CALayer layer];
-        _dot.frame = CGRectMake(center.x - 11, center.y - 11, 22, 22);
-        _dot.cornerRadius = 11.0;
-        _dot.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.92].CGColor;
-        _dot.opacity = 0.0;   // invisible until the animation starts; the end state is invisible again
-        [self.layer addSublayer:_dot];
+        // A glowing orb that breathes, emitting a ring on each breath.
+        _orb = [CALayer layer];
+        _orb.frame = CGRectMake(center.x - 13, center.y - 13, 26, 26);
+        _orb.cornerRadius = 13.0;
+        _orb.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.95].CGColor;
+        _orb.opacity = 0.0;
+        OITIGlowOnLayer(_orb, 12.0);
+        [self.layer addSublayer:_orb];
+        _pulseRing1 = OITIRingAtCenter(26.0, 1.5, 0.7);
+        _pulseRing1.position = center;
+        [self.layer addSublayer:_pulseRing1];
+        _pulseRing2 = OITIRingAtCenter(26.0, 1.2, 0.5);
+        _pulseRing2.position = center;
+        [self.layer addSublayer:_pulseRing2];
     } else if ([_variant isEqualToString:@"wave"]) {
-        _band = [CAGradientLayer layer];
-        _band.frame = CGRectMake(-90, 0, 90, 146);
-        _band.colors = @[ (id)[UIColor clearColor].CGColor,
-                          (id)[UIColor colorWithWhite:1.0 alpha:0.5].CGColor,
-                          (id)[UIColor clearColor].CGColor ];
-        _band.startPoint = CGPointMake(0.0, 0.5);
-        _band.endPoint = CGPointMake(1.0, 0.5);
-        [self.layer addSublayer:_band];
+        // A luminous band with a bright core and a soft halo, plus a thinner trailing shimmer for depth.
+        _waveBand = [CAGradientLayer layer];
+        _waveBand.frame = CGRectMake(-120, -30, 120, 206);
+        _waveBand.colors = @[ (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor,
+                              (id)[UIColor colorWithWhite:1.0 alpha:0.28].CGColor,
+                              (id)[UIColor colorWithWhite:1.0 alpha:0.95].CGColor,
+                              (id)[UIColor colorWithWhite:1.0 alpha:0.28].CGColor,
+                              (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor ];
+        _waveBand.startPoint = CGPointMake(0.0, 0.5);
+        _waveBand.endPoint = CGPointMake(1.0, 0.5);
+        _waveBand.transform = CATransform3DMakeRotation(-0.26, 0, 0, 1);   // a gentle diagonal lean
+        [self.layer addSublayer:_waveBand];
+        _waveShimmer = [CAGradientLayer layer];
+        _waveShimmer.frame = CGRectMake(-70, -30, 46, 206);
+        _waveShimmer.colors = @[ (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor,
+                                 (id)[UIColor colorWithWhite:1.0 alpha:0.5].CGColor,
+                                 (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor ];
+        _waveShimmer.startPoint = CGPointMake(0.0, 0.5);
+        _waveShimmer.endPoint = CGPointMake(1.0, 0.5);
+        _waveShimmer.transform = CATransform3DMakeRotation(-0.26, 0, 0, 1);
+        _waveShimmer.opacity = 0.0;
+        [self.layer addSublayer:_waveShimmer];
     } else {
-        _ring1 = [self bloomRingWithCenter:center];
-        _ring2 = [self bloomRingWithCenter:center];
+        // A bright centre that flares, blooming three expanding rings outward.
+        _bloomCenter = [CALayer layer];
+        _bloomCenter.frame = CGRectMake(center.x - 7, center.y - 7, 14, 14);
+        _bloomCenter.cornerRadius = 7.0;
+        _bloomCenter.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.98].CGColor;
+        _bloomCenter.opacity = 0.0;
+        OITIGlowOnLayer(_bloomCenter, 10.0);
+        [self.layer addSublayer:_bloomCenter];
+        _bloomRing1 = OITIRingAtCenter(20.0, 2.0, 0.9);
+        _bloomRing1.position = center;
+        [self.layer addSublayer:_bloomRing1];
+        _bloomRing2 = OITIRingAtCenter(20.0, 1.6, 0.6);
+        _bloomRing2.position = center;
+        [self.layer addSublayer:_bloomRing2];
+        _bloomRing3 = OITIRingAtCenter(20.0, 1.2, 0.4);
+        _bloomRing3.position = center;
+        [self.layer addSublayer:_bloomRing3];
     }
     return self;
-}
-
-- (CAShapeLayer *)bloomRingWithCenter:(CGPoint)center {
-    CAShapeLayer *ring = [CAShapeLayer layer];
-    ring.frame = CGRectMake(center.x - 13, center.y - 13, 26, 26);
-    ring.path = [UIBezierPath bezierPathWithOvalInRect:ring.bounds].CGPath;
-    ring.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.85].CGColor;
-    ring.lineWidth = 2.0;
-    ring.fillColor = [UIColor clearColor].CGColor;
-    ring.opacity = 0.0;   // invisible until the animation starts
-    ring.anchorPoint = CGPointMake(0.5, 0.5);
-    [self.layer addSublayer:ring];
-    return ring;
 }
 
 - (CGSize)intrinsicContentSize { return CGSizeMake(260.0, 146.0); }
 - (CGSize)sizeThatFits:(CGSize)size { return CGSizeMake(260.0, 146.0); }
 - (NSTimeInterval)animationDuration { return OITIStartupVariantDuration(_variant); }
 
+// A scale keyframe animation from a list of scale factors at evenly-spread key times.
+static CAKeyframeAnimation *OITIScaleKeys(NSArray<NSNumber *> *scales, NSTimeInterval duration,
+                                          CAMediaTimingFunction *easing) {
+    CAKeyframeAnimation *animation = [CAKeyframeAnimation animationWithKeyPath:@"transform"];
+    NSMutableArray *values = [NSMutableArray array];
+    for (NSNumber *s in scales) {
+        [values addObject:[NSValue valueWithCATransform3D:CATransform3DMakeScale(s.doubleValue, s.doubleValue, 1.0)]];
+    }
+    animation.values = values;
+    NSMutableArray<NSNumber *> *times = [NSMutableArray array];
+    for (NSUInteger i = 0; i < scales.count; i++) {
+        [times addObject:@((double)i / (double)(scales.count - 1))];
+    }
+    animation.keyTimes = times;
+    animation.duration = duration;
+    animation.timingFunction = easing;
+    return animation;
+}
+
+static CAKeyframeAnimation *OITIOpacityKeys(NSArray<NSNumber *> *values, NSTimeInterval duration,
+                                            CAMediaTimingFunction *easing) {
+    CAKeyframeAnimation *animation = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
+    animation.values = values;
+    NSMutableArray<NSNumber *> *times = [NSMutableArray array];
+    for (NSUInteger i = 0; i < values.count; i++) {
+        [times addObject:@((double)i / (double)(values.count - 1))];
+    }
+    animation.keyTimes = times;
+    animation.duration = duration;
+    animation.timingFunction = easing;
+    return animation;
+}
+
 - (void)startAnimation {
     if (_started) return;
     _started = YES;
     NSTimeInterval duration = OITIStartupVariantDuration(_variant);
     if (duration <= 0) return;
-    if (_dot) {
-        // Pulse: the dot breathes -- two swells, then fades out. Scale and opacity share the key times.
-        NSArray<NSNumber *> *times = @[ @(0.0), @(0.26), @(0.5), @(0.74), @(1.0) ];
-        CAKeyframeAnimation *scale = [CAKeyframeAnimation animationWithKeyPath:@"transform"];
-        NSMutableArray *scales = [NSMutableArray array];
-        for (NSNumber *s in @[ @(0.55), @(1.12), @(0.92), @(1.12), @(0.55) ]) {
-            [scales addObject:[NSValue valueWithCATransform3D:CATransform3DMakeScale(s.doubleValue, s.doubleValue, 1.0)]];
+    CAMediaTimingFunction *easeInOut = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    CAMediaTimingFunction *easeOut = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+    NSTimeInterval now = CACurrentMediaTime();
+
+    if (_orb) {
+        // Pulse: a slow, deep breath -- swell and settle twice, the glow pulsing with it, a ring leaving on
+        // each swell. Eased throughout; everything fades to nothing by the end.
+        [_orb addAnimation:OITIScaleKeys(@[@0.45, @1.0, @0.84, @1.12, @0.8, @1.06, @0.86, @0.95, @0.4], duration, easeInOut) forKey:@"pulseScale"];
+        // The orb's own visibility breathes (opacity); its glow rides a separate shadowOpacity track so the
+        // two can pulse independently -- one keyPath per animation, no fighting over the same property.
+        [_orb addAnimation:OITIOpacityKeys(@[@0.0, @1.0, @0.9, @1.0, @0.85, @1.0, @0.9, @1.0, @0.0], duration, easeInOut) forKey:@"pulseFade"];
+        CAKeyframeAnimation *glow = OITIOpacityKeys(@[@0.0, @0.85, @0.45, @0.9, @0.4, @0.85, @0.45, @0.8, @0.0], duration, easeInOut);
+        glow.keyPath = @"shadowOpacity";
+        [_orb addAnimation:glow forKey:@"pulseGlowShadow"];
+        // Two rings emitted on the swells (staggered), each expanding and fading.
+        for (NSArray *spec in @[ @[_pulseRing1, @(0.55)], @[_pulseRing2, @(1.55)] ]) {
+            CAShapeLayer *ring = spec[0];
+            NSTimeInterval begin = [spec[1] doubleValue];
+            CAKeyframeAnimation *grow = OITIScaleKeys(@[@0.5, @1.3, @2.3], 1.5, easeOut);
+            grow.beginTime = now + begin;
+            CAKeyframeAnimation *fade = OITIOpacityKeys(@[@0.0, @0.75, @0.0], 1.5, easeOut);
+            fade.beginTime = now + begin;
+            [ring addAnimation:grow forKey:@"ringGrow"];
+            [ring addAnimation:fade forKey:@"ringFade"];
         }
-        scale.values = scales;
-        scale.keyTimes = times;
-        scale.duration = duration;
-        scale.calculationMode = kCAAnimationLinear;
-        CAKeyframeAnimation *fade = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
-        fade.values = @[ @(0.0), @(1.0), @(0.8), @(1.0), @(0.0) ];
-        fade.keyTimes = times;
-        fade.duration = duration;
-        fade.calculationMode = kCAAnimationLinear;
-        [_dot addAnimation:scale forKey:@"pulseScale"];
-        [_dot addAnimation:fade forKey:@"pulseFade"];
-    } else if (_band) {
-        // Wave: one light sweep across the card, left to right.
-        CABasicAnimation *sweep = [CABasicAnimation animationWithKeyPath:@"position.x"];
-        sweep.fromValue = @(-45.0);
-        sweep.toValue = @(305.0);
-        sweep.duration = duration;
-        sweep.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-        [_band addAnimation:sweep forKey:@"waveSweep"];
+    } else if (_waveBand) {
+        // Wave: a luminous diagonal band sweeps across with a gentle ease, a thinner shimmer trailing a
+        // beat behind it for depth; both fade in at the edges and out again so nothing hard-edged enters.
+        NSTimeInterval sweepIn = 0.35;
+        CAKeyframeAnimation *bandMove = [CAKeyframeAnimation animationWithKeyPath:@"position.x"];
+        bandMove.values = @[@(-60.0), @(150.0), @(330.0)];
+        bandMove.keyTimes = @[@0.0, @(0.5), @1.0];
+        bandMove.duration = duration;
+        bandMove.timingFunction = easeInOut;
+        [_waveBand addAnimation:bandMove forKey:@"waveSweep"];
+        CAKeyframeAnimation *bandFade = OITIOpacityKeys(@[@0.0, @1.0, @1.0, @0.0], duration, easeInOut);
+        [_waveBand addAnimation:bandFade forKey:@"waveFade"];
+        CAKeyframeAnimation *shimmerMove = [CAKeyframeAnimation animationWithKeyPath:@"position.x"];
+        shimmerMove.values = @[@(-35.0), @(180.0), @(360.0)];
+        shimmerMove.keyTimes = @[@0.0, @(0.5), @1.0];
+        shimmerMove.duration = duration * 0.82;
+        shimmerMove.beginTime = now + sweepIn;
+        shimmerMove.timingFunction = easeInOut;
+        [_waveShimmer addAnimation:shimmerMove forKey:@"shimmerMove"];
+        CAKeyframeAnimation *shimmerFade = OITIOpacityKeys(@[@0.0, @0.8, @0.8, @0.0], duration * 0.82, easeInOut);
+        shimmerFade.beginTime = now + sweepIn;
+        [_waveShimmer addAnimation:shimmerFade forKey:@"shimmerFade"];
     } else {
-        // Bloom: two rings bloom outward, staggered; each grows and fades as it goes.
-        for (CAShapeLayer *ring in @[ _ring1, _ring2 ]) {
-            NSTimeInterval delay = (ring == _ring1) ? 0.0 : 0.7;
-            CAKeyframeAnimation *grow = [CAKeyframeAnimation animationWithKeyPath:@"transform"];
-            grow.values = @[ [NSValue valueWithCATransform3D:CATransform3DMakeScale(0.4, 0.4, 1.0)],
-                             [NSValue valueWithCATransform3D:CATransform3DMakeScale(1.7, 1.7, 1.0)] ];
-            grow.keyTimes = @[ @(0.0), @(1.0) ];
-            grow.duration = 1.6;
-            grow.beginTime = CACurrentMediaTime() + delay;
-            grow.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
-            CAKeyframeAnimation *fade = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
-            fade.values = @[ @(0.9), @(0.0) ];
-            fade.keyTimes = @[ @(0.0), @(1.0) ];
-            fade.duration = 1.6;
-            fade.beginTime = CACurrentMediaTime() + delay;
-            fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+        // Bloom: the centre flares bright, then three rings bloom outward in sequence, each fading as it
+        // expands -- a ripple of light. The centre flares up then settles back to nothing.
+        [_bloomCenter addAnimation:OITIScaleKeys(@[@0.3, @1.5, @1.1, @0.9, @0.2], 1.1, easeOut) forKey:@"centerScale"];
+        [_bloomCenter addAnimation:OITIOpacityKeys(@[@0.0, @1.0, @0.9, @0.7, @0.0], 1.1, easeOut) forKey:@"centerFade"];
+        CAKeyframeAnimation *centerGlow = OITIOpacityKeys(@[@0.0, @1.0, @0.7, @0.4, @0.0], 1.1, easeOut);
+        centerGlow.keyPath = @"shadowOpacity";
+        [_bloomCenter addAnimation:centerGlow forKey:@"centerGlow"];
+        NSArray *rings = @[ _bloomRing1, _bloomRing2, _bloomRing3 ];
+        for (NSUInteger i = 0; i < rings.count; i++) {
+            CAShapeLayer *ring = rings[i];
+            NSTimeInterval begin = 0.15 + (double)i * 0.5;
+            CAKeyframeAnimation *grow = OITIScaleKeys(@[@0.4, @1.4, @2.6], 1.9, easeOut);
+            grow.beginTime = now + begin;
+            CAKeyframeAnimation *fade = OITIOpacityKeys(@[@0.0, @0.85, @0.0], 1.9, easeOut);
+            fade.beginTime = now + begin;
             [ring addAnimation:grow forKey:@"bloomGrow"];
             [ring addAnimation:fade forKey:@"bloomFade"];
         }
@@ -222,10 +322,10 @@ static NSTimeInterval OITIStartupVariantDuration(NSString *variant) {
 }
 
 - (void)stopAnimation {
-    [_dot removeAllAnimations];
-    [_band removeAllAnimations];
-    [_ring1 removeAllAnimations];
-    [_ring2 removeAllAnimations];
+    for (CALayer *layer in @[_orb, _pulseRing1, _pulseRing2, _waveBand, _waveShimmer,
+                             _bloomCenter, _bloomRing1, _bloomRing2, _bloomRing3]) {
+        [layer removeAllAnimations];
+    }
     _finished = YES;   // a stopped animation never calls its handler (the item is going away anyway)
 }
 @end

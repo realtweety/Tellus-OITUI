@@ -194,6 +194,255 @@ static NSString *OITIDoubleTapLockReason(void) {
     return locked ? @"device is locked" : nil;
 }
 
+// ---- Easter egg 1 "Balloon pop" (DESIGN-Easter-Eggs.md) ---------------------------------------------
+// Redesigned 26 Dec 2026 on the owner's feedback ("replace the Ripple with the Island popping like a balloon
+// and coming back 3 seconds after it pops"). A long press on the idle Island inflates a glowing balloon at the
+// press point; it wobbles as it fills, stretches in the moment before it bursts, pops (a shockwave and a handful
+// of glowing shards), and three seconds later floats back with a springy settle before fading away. It draws on
+// the touch's own window, exactly where the Ripple drew, so nothing is added to or removed from any real view.
+
+// A glowing balloon (an oval body with a small knot), invisible until animated. The glow is a static shadow;
+// the layer's own opacity -- animated in and out -- carries the fade, and a layer's opacity fades its shadow
+// too, so no separate glow track is needed. The anchorPoint sits on the oval body's centre so every scale is
+// about the body, and the knot below stretches with it the way a real balloon's would.
+static CALayer *OITIMakeBalloonLayer(void) {
+    CAShapeLayer *balloon = [CAShapeLayer layer];
+    UIBezierPath *path = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(2.0, 2.0, 36.0, 44.0)];
+    UIBezierPath *knot = [UIBezierPath bezierPath];
+    [knot moveToPoint:CGPointMake(16.0, 45.0)];
+    [knot addLineToPoint:CGPointMake(24.0, 45.0)];
+    [knot addLineToPoint:CGPointMake(20.0, 54.0)];
+    [knot closePath];
+    [path appendPath:knot];
+    balloon.path = path.CGPath;
+    balloon.frame = CGRectMake(0.0, 0.0, 40.0, 56.0);
+    balloon.fillColor = [UIColor colorWithWhite:1.0 alpha:0.96].CGColor;
+    balloon.shadowColor = [UIColor colorWithWhite:1.0 alpha:1.0].CGColor;
+    balloon.shadowRadius = 9.0;
+    balloon.shadowOffset = CGSizeZero;
+    balloon.shadowOpacity = 0.75;
+    balloon.anchorPoint = CGPointMake(0.5, 0.43);   // the oval body's centre, so scaling is about the body
+    balloon.opacity = 0.0;
+    return balloon;
+}
+
+// The pop's debris: a quick shockwave ring and seven glowing shards thrown outward with a little gravity.
+// Every layer removes itself, so the host window's layer is left exactly as it was found.
+static void OITIEmitBalloonPop(UIWindow *host, CGPoint point) {
+    CAShapeLayer *shock = [CAShapeLayer layer];
+    CGFloat sd = 26.0;
+    shock.frame = CGRectMake(-sd / 2.0, -sd / 2.0, sd, sd);
+    shock.path = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(-sd / 2.0, -sd / 2.0, sd, sd)].CGPath;
+    shock.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.85].CGColor;
+    shock.lineWidth = 2.0;
+    shock.fillColor = [UIColor clearColor].CGColor;
+    shock.anchorPoint = CGPointMake(0.5, 0.5);
+    shock.position = point;
+    [host.layer addSublayer:shock];
+    CAKeyframeAnimation *shockGrow = [CAKeyframeAnimation animationWithKeyPath:@"transform"];
+    shockGrow.values = @[ [NSValue valueWithCATransform3D:CATransform3DMakeScale(0.3, 0.3, 1.0)],
+                          [NSValue valueWithCATransform3D:CATransform3DMakeScale(1.3, 1.3, 1.0)],
+                          [NSValue valueWithCATransform3D:CATransform3DMakeScale(2.2, 2.2, 1.0)] ];
+    shockGrow.keyTimes = @[ @(0.0), @(0.5), @(1.0) ];
+    shockGrow.duration = 0.34;
+    shockGrow.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+    [shock addAnimation:shockGrow forKey:@"shockGrow"];
+    CAKeyframeAnimation *shockFade = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
+    shockFade.values = @[ @(0.85), @(0.4), @(0.0) ];
+    shockFade.keyTimes = @[ @(0.0), @(0.5), @(1.0) ];
+    shockFade.duration = 0.34;
+    [shock addAnimation:shockFade forKey:@"shockFade"];
+    shock.opacity = 0.0;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.42 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [shock removeFromSuperlayer];
+    });
+
+    for (NSUInteger i = 0; i < 7; i++) {
+        CALayer *shard = [CALayer layer];
+        CGFloat size = 2.5 + (double)(i % 3);
+        shard.frame = CGRectMake(-size / 2.0, -size / 2.0, size, size);
+        shard.cornerRadius = size / 2.0;
+        shard.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.95].CGColor;
+        shard.shadowColor = [UIColor colorWithWhite:1.0 alpha:1.0].CGColor;
+        shard.shadowRadius = 4.0;
+        shard.shadowOffset = CGSizeZero;
+        shard.shadowOpacity = 0.6;
+        shard.anchorPoint = CGPointMake(0.5, 0.5);
+        shard.position = point;
+        [host.layer addSublayer:shard];
+        double angle = (2.0 * M_PI * (double)i) / 7.0 + ((double)arc4random_uniform(1000) / 1000.0) * 0.6;
+        double dist = 26.0 + (double)arc4random_uniform(260) / 10.0;   // 26..52 points
+        CGPoint end = CGPointMake(point.x + cos(angle) * dist, point.y + sin(angle) * dist + 10.0);
+        CABasicAnimation *move = [CABasicAnimation animationWithKeyPath:@"position"];
+        move.fromValue = [NSValue valueWithCGPoint:point];
+        move.toValue = [NSValue valueWithCGPoint:end];
+        move.duration = 0.4;
+        move.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+        [shard addAnimation:move forKey:@"shardMove"];
+        CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        fade.fromValue = @(0.95);
+        fade.toValue = @(0.0);
+        fade.duration = 0.4;
+        [shard addAnimation:fade forKey:@"shardFade"];
+        CABasicAnimation *shrink = [CABasicAnimation animationWithKeyPath:@"transform"];
+        shrink.fromValue = [NSValue valueWithCATransform3D:CATransform3DMakeScale(1.0, 1.0, 1.0)];
+        shrink.toValue = [NSValue valueWithCATransform3D:CATransform3DMakeScale(0.4, 0.4, 1.0)];
+        shrink.duration = 0.4;
+        [shard addAnimation:shrink forKey:@"shardShrink"];
+        shard.position = end;   // rest at the model value so nothing snaps when the animations end
+        shard.opacity = 0.0;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.46 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [shard removeFromSuperlayer];
+        });
+    }
+}
+
+// The whole egg. `point` is in screen coordinates (the touch's window is untransformed, the double-tap
+// code's own finding). The balloon is kept clear of the very top edge so it stays on screen. Each phase rests
+// the model layer at its end value, so no phase ever snaps when the next begins.
+static void OITIRunBalloonPop(UIWindow *window, CGPoint point) {
+    CGPoint centre = CGPointMake(point.x, MAX(point.y, 34.0));
+
+    if (UIAccessibilityIsReduceMotionEnabled()) {
+        [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"easter egg: balloon pop (Reduce Motion: cross-fades)"];
+        CALayer *balloon = OITIMakeBalloonLayer();
+        balloon.position = centre;
+        [window.layer addSublayer:balloon];
+        CABasicAnimation *appear = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        appear.fromValue = @(0.0);
+        appear.toValue = @(1.0);
+        appear.duration = 0.35;
+        [balloon addAnimation:appear forKey:@"rmAppear"];
+        balloon.opacity = 1.0;
+        // The quiet "pop" (a fade-out) at 1.2 s; back at 4.2 s; gone by ~5.6 s. No scaling.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            CABasicAnimation *vanish = [CABasicAnimation animationWithKeyPath:@"opacity"];
+            vanish.fromValue = @(1.0);
+            vanish.toValue = @(0.0);
+            vanish.duration = 0.35;
+            [balloon addAnimation:vanish forKey:@"rmVanish"];
+            balloon.opacity = 0.0;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [balloon removeFromSuperlayer];
+            });
+        });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            CALayer *back = OITIMakeBalloonLayer();
+            back.position = centre;
+            [window.layer addSublayer:back];
+            CABasicAnimation *appear2 = [CABasicAnimation animationWithKeyPath:@"opacity"];
+            appear2.fromValue = @(0.0);
+            appear2.toValue = @(1.0);
+            appear2.duration = 0.35;
+            [back addAnimation:appear2 forKey:@"rmAppear"];
+            back.opacity = 1.0;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                CABasicAnimation *vanish2 = [CABasicAnimation animationWithKeyPath:@"opacity"];
+                vanish2.fromValue = @(1.0);
+                vanish2.toValue = @(0.0);
+                vanish2.duration = 0.35;
+                [back addAnimation:vanish2 forKey:@"rmVanish"];
+                back.opacity = 0.0;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    [back removeFromSuperlayer];
+                });
+            });
+        });
+        return;
+    }
+
+    [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"easter egg: balloon pop at %@", NSStringFromCGPoint(centre)];
+
+    // Inflate: a wobbly swell that settles, then stretches in the moment before it bursts. The model rests at
+    // the stretch (the animation's last keyframe) so the burst picks up from exactly there with no seam.
+    CALayer *balloon = OITIMakeBalloonLayer();
+    balloon.position = centre;
+    [window.layer addSublayer:balloon];
+    balloon.transform = CATransform3DMakeScale(0.90, 1.20, 1.0);
+    balloon.opacity = 1.0;
+    CAKeyframeAnimation *inflate = [CAKeyframeAnimation animationWithKeyPath:@"transform"];
+    inflate.values = @[ [NSValue valueWithCATransform3D:CATransform3DMakeScale(0.15, 0.15, 1.0)],   // 0.00 s tiny
+                        [NSValue valueWithCATransform3D:CATransform3DMakeScale(1.14, 1.14, 1.0)],   // 0.30 s overshoot
+                        [NSValue valueWithCATransform3D:CATransform3DMakeScale(0.94, 0.94, 1.0)],   // 0.52 s undershoot
+                        [NSValue valueWithCATransform3D:CATransform3DMakeScale(1.07, 1.07, 1.0)],   // 0.70 s overshoot
+                        [NSValue valueWithCATransform3D:CATransform3DMakeScale(1.00, 1.00, 1.0)],   // 0.85 s settle
+                        [NSValue valueWithCATransform3D:CATransform3DMakeScale(0.90, 1.20, 1.0)] ]; // 1.00 s stretch
+    inflate.keyTimes = @[ @(0.0), @(0.30), @(0.52), @(0.70), @(0.85), @(1.0) ];
+    inflate.duration = 1.0;
+    inflate.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    [balloon addAnimation:inflate forKey:@"balloonInflate"];
+    CABasicAnimation *appear = [CABasicAnimation animationWithKeyPath:@"opacity"];
+    appear.fromValue = @(0.0);
+    appear.toValue = @(1.0);
+    appear.duration = 0.2;
+    [balloon addAnimation:appear forKey:@"balloonAppear"];
+
+    // Pop at 1.0 s: burst the balloon and throw the debris.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        OITIEmitBalloonPop(window, centre);
+        CAKeyframeAnimation *burst = [CAKeyframeAnimation animationWithKeyPath:@"transform"];
+        burst.values = @[ [NSValue valueWithCATransform3D:CATransform3DMakeScale(0.90, 1.20, 1.0)],
+                          [NSValue valueWithCATransform3D:CATransform3DMakeScale(1.55, 1.70, 1.0)] ];
+        burst.keyTimes = @[ @(0.0), @(1.0) ];
+        burst.duration = 0.14;
+        burst.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseIn];
+        [balloon addAnimation:burst forKey:@"balloonBurst"];
+        CABasicAnimation *burstFade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        burstFade.fromValue = @(1.0);
+        burstFade.toValue = @(0.0);
+        burstFade.duration = 0.14;
+        [balloon addAnimation:burstFade forKey:@"balloonBurstFade"];
+        balloon.transform = CATransform3DMakeScale(1.55, 1.70, 1.0);
+        balloon.opacity = 0.0;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [balloon removeFromSuperlayer];
+        });
+    });
+
+    // Come back three seconds after the pop (at 4.0 s): a springy settle, a short hold, then a fade away.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        CALayer *back = OITIMakeBalloonLayer();
+        back.position = centre;
+        [window.layer addSublayer:back];
+        back.transform = CATransform3DMakeScale(1.0, 1.0, 1.0);
+        back.opacity = 1.0;
+        CAKeyframeAnimation *bounce = [CAKeyframeAnimation animationWithKeyPath:@"transform"];
+        bounce.values = @[ [NSValue valueWithCATransform3D:CATransform3DMakeScale(0.10, 0.10, 1.0)],
+                           [NSValue valueWithCATransform3D:CATransform3DMakeScale(1.18, 1.18, 1.0)],
+                           [NSValue valueWithCATransform3D:CATransform3DMakeScale(0.92, 0.92, 1.0)],
+                           [NSValue valueWithCATransform3D:CATransform3DMakeScale(1.06, 1.06, 1.0)],
+                           [NSValue valueWithCATransform3D:CATransform3DMakeScale(1.00, 1.00, 1.0)] ];
+        bounce.keyTimes = @[ @(0.0), @(0.4), @(0.62), @(0.82), @(1.0) ];
+        bounce.duration = 0.6;
+        bounce.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+        [back addAnimation:bounce forKey:@"balloonReturn"];
+        CABasicAnimation *returnAppear = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        returnAppear.fromValue = @(0.0);
+        returnAppear.toValue = @(1.0);
+        returnAppear.duration = 0.15;
+        [back addAnimation:returnAppear forKey:@"balloonReturnAppear"];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            CAKeyframeAnimation *leave = [CAKeyframeAnimation animationWithKeyPath:@"transform"];
+            leave.values = @[ [NSValue valueWithCATransform3D:CATransform3DMakeScale(1.0, 1.0, 1.0)],
+                              [NSValue valueWithCATransform3D:CATransform3DMakeScale(0.84, 0.84, 1.0)] ];
+            leave.keyTimes = @[ @(0.0), @(1.0) ];
+            leave.duration = 0.35;
+            leave.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseIn];
+            [back addAnimation:leave forKey:@"balloonLeave"];
+            CABasicAnimation *leaveFade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+            leaveFade.fromValue = @(1.0);
+            leaveFade.toValue = @(0.0);
+            leaveFade.duration = 0.35;
+            [back addAnimation:leaveFade forKey:@"balloonLeaveFade"];
+            back.transform = CATransform3DMakeScale(0.84, 0.84, 1.0);
+            back.opacity = 0.0;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.42 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [back removeFromSuperlayer];
+            });
+        });
+    });
+}
+
 static void OITIHandleIslandTouch(UITouch *touch) {
     if (touch.phase != UITouchPhaseBegan) return;
     CGPoint screenPoint = [touch locationInView:nil];
@@ -207,13 +456,14 @@ static void OITIHandleIslandTouch(UITouch *touch) {
     // Every touch also arrives as a copy in _UISystemGestureWindow (no view); the real one follows it. Only the real one decides.
     if ([windowClass isEqualToString:@"_UISystemGestureWindow"]) return;
 
-    // Easter egg 1 "Ripple" (DESIGN-Easter-Eggs.md): a long press (~0.8 s) on the idle Island blooms one
-    // soft ring from the press point. A held touch keeps tapCount 1, so the double-tap logic below never
-    // sees it and the two gestures coexist without interference; the egg's gates are the double-tap's own
-    // (idle, unlocked, not Apple Mode, Insula on), logged the same way. Found, not configured: no setting.
+    // Easter egg 1 "Balloon pop" (DESIGN-Easter-Eggs.md, redesigned 26 Dec 2026 -- see OITIRunBalloonPop
+    // above): a long press (~0.8 s) on the idle Island pops a balloon and brings it back three seconds later.
+    // A held touch keeps tapCount 1, so the double-tap logic below never sees it and the two gestures coexist
+    // without interference; the egg's gates are the double-tap's own (idle, unlocked, not Apple Mode, Insula
+    // on), logged the same way. Found, not configured: no setting.
     if (touch.tapCount == 1) {
         UITouch *heldTouch = touch;
-        CGPoint ripplePoint = screenPoint;
+        CGPoint eggPoint = screenPoint;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if (heldTouch.phase != UITouchPhaseBegan) return;   // released or cancelled: a tap, not a hold
             NSString *eggReason = nil;
@@ -229,44 +479,12 @@ static void OITIHandleIslandTouch(UITouch *touch) {
                 eggReason = OITIDoubleTapLockReason();
             }
             if (eggReason) {
-                [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"easter egg: ripple rejected: %@", eggReason];
+                [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"easter egg: balloon rejected: %@", eggReason];
                 return;
             }
             UIWindow *window = heldTouch.window;
             if (!window) return;
-            // The status bar window is not transformed (the double-tap code's own finding), so the screen
-            // point is the window point. One ring, one bloom, gone.
-            CGFloat diameter = 24.0;
-            CAShapeLayer *ring = [CAShapeLayer layer];
-            ring.frame = CGRectMake(ripplePoint.x - diameter / 2.0, ripplePoint.y - diameter / 2.0, diameter, diameter);
-            ring.path = [UIBezierPath bezierPathWithOvalInRect:ring.bounds].CGPath;
-            ring.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.9].CGColor;
-            ring.lineWidth = 2.0;
-            ring.fillColor = [UIColor clearColor].CGColor;
-            [window.layer addSublayer:ring];
-            if (UIAccessibilityIsReduceMotionEnabled()) {
-                [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"easter egg: ripple skipped (Reduce Motion)"];
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                    [ring removeFromSuperlayer];
-                });
-                return;
-            }
-            CABasicAnimation *grow = [CABasicAnimation animationWithKeyPath:@"transform"];
-            grow.fromValue = [NSValue valueWithCATransform3D:CATransform3DMakeScale(0.3, 0.3, 1.0)];
-            grow.toValue = [NSValue valueWithCATransform3D:CATransform3DMakeScale(2.8, 2.8, 1.0)];
-            grow.duration = 0.7;
-            grow.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
-            CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
-            fade.fromValue = @(0.9);
-            fade.toValue = @(0.0);
-            fade.duration = 0.7;
-            fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
-            [ring addAnimation:grow forKey:@"rippleGrow"];
-            [ring addAnimation:fade forKey:@"rippleFade"];
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.75 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                [ring removeFromSuperlayer];
-            });
-            [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"easter egg: ripple at %@", NSStringFromCGPoint(ripplePoint)];
+            OITIRunBalloonPop(window, eggPoint);
         });
     }
 

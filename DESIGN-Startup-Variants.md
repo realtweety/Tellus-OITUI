@@ -1,6 +1,6 @@
 # DESIGN — Startup animation variants (0.5.0 feature 4)
 
-**Status: BUILT in this pass (the owner is away; every builder decision below is marked and vetoable). Device checks follow the approved order: pair 2+3 first, then this feature — all three ride the same build now, with separable log checks.**
+**Status: BUILT and POLISHED 26 Dec 2026.** The first pass shipped linear-timed, plain-shape variants; the owner's verdict was "all three of these new animations could use some work lol. Spend as much time as you need on them perfecting them." This pass re-crafted all three with real motion design (see section 2a). The owner is back and is the final judge of the look.
 
 PLANS item 4.4: *"Startup animation variants. More than one built-in Hello animation to choose from. The owner explicitly does not want user-supplied custom clips (closed in IDEAS.md)."*
 
@@ -18,11 +18,23 @@ The Hello is a **single video clip**: `/var/jb/Library/Application Support/OITI/
 | Variant | What it is | Source |
 |---|---|---|
 | **Classic** | The existing clip, unchanged — the default, so the owner's phone behaves exactly as today | The mp4 on the phone (and, once packaged, in the deb) |
-| **Pulse** | Code-drawn: a soft dot at the island's centre breathes — scale + opacity in, twice out, then a gentle fade | Core Animation, no assets |
-| **Wave** | Code-drawn: a light sweep crosses the island once, left to right, like a sunrise passing | Core Animation, no assets |
-| **Bloom** | Code-drawn: one small ring blooms outward from the centre (stroke grows, fades), then a second, fainter | Core Animation, no assets |
+| **Pulse** | Code-drawn: a glowing orb at the card's centre breathes — a deep, eased swell-and-settle twice, its glow pulsing with it, a soft ring leaving on each breath | Core Animation, no assets |
+| **Wave** | Code-drawn: a luminous diagonal band sweeps across once with a gentle ease, a thinner shimmer trailing a beat behind it for depth; both fade in at the edges and out again | Core Animation, no assets |
+| **Bloom** | Code-drawn: a bright centre flares, then three rings bloom outward in sequence, each fading as it expands — a ripple of light | Core Animation, no assets |
 
 Three code-drawn variants, all quiet and on-brand (the project's register: restrained, dark, one accent). The clip stays as Classic — it is the owner's, it works, and removing it would change his phone's behaviour.
+
+## 2a. The polish pass (26 Dec 2026)
+
+The first pass drew the variants with **linear timing and plain shapes**, and the owner could not feel them ("could use some work"; the same "can't tell it's there" problem the Ripple egg had). The polish applies the lesson the Ripple redesign taught — *subtle is invisible* — plus standard motion craft:
+
+- **Eased curves, never linear.** Every variant now uses `easeInEaseOut` / `easeOut` timing; nothing moves at a constant robotic rate.
+- **A soft glow so they are actually seen.** Each variant carries a white outer glow (a zero-offset shadow). A layer's opacity fades its shadow too, so the glow rides the existing fade tracks with no extra animation.
+- **Secondary motion for a finished feel.** Pulse emits a ring on each breath; Wave trails a thinner shimmer a beat behind the main band; Bloom fires three staggered rings instead of two.
+- **A gentle settle.** Every variant ends on an empty black card (each animated property returns to its invisible initial state), so the end-hold looks exactly like the clip's black frame — the lifetime contract is unchanged.
+- **Durations retuned** to give the motion room: Pulse 3.4 s, Wave 2.9 s, Bloom 3.2 s (the presenter's end-hold constants are untouched).
+
+The mechanics are unchanged — one preference, one presentation path, the same lifetime contract (a duration, a start, one finish). Only the drawing inside `OITIStartupAnimationView` changed, so a redo of any single variant stays cheap.
 
 ## 3. Behaviour and mechanics
 
