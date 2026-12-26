@@ -1,0 +1,48 @@
+# DESIGN — Startup animation variants (0.5.0 feature 4)
+
+**Status: BUILT in this pass (the owner is away; every builder decision below is marked and vetoable). Device checks follow the approved order: pair 2+3 first, then this feature — all three ride the same build now, with separable log checks.**
+
+PLANS item 4.4: *"Startup animation variants. More than one built-in Hello animation to choose from. The owner explicitly does not want user-supplied custom clips (closed in IDEAS.md)."*
+
+## 1. What exists today
+
+The Hello is a **single video clip**: `/var/jb/Library/Application Support/OITI/StartupHello.mp4` (172 KB), played by an `AVPlayerLayer`-backed view inside the notice-style element the queue presents for reason `startup-hello` (OITIStartupHello.xm + the presenter's startup branch). The launch path: boot → `OITIRunStartupHello` polls for the unlocked Home Screen (up to 180 s), skips when the Island is disabled, when Island activity or an OITI item is already up, when the content gate is active (pair 3), and on a five-minute cooldown; on success it enqueues through the queue and records the play time. The clip ends on a black frame, which the element holds (`kOITIStartupHelloEndHold`) before leaving; the element's timeout is derived from the clip.
+
+**Two facts that shape this design:**
+
+- The clip **is packaged**: it lives in the repo at `OITI/layout/Library/Application Support/OITI/StartupHello.mp4` (tracked since the 0.4.1 era), and theos's rootless scheme lands it at `/var/jb/Library/Application Support/OITI/StartupHello.mp4` on install — the exact path the tweak reads. (An earlier note in this design claimed a fresh-install gap; that was wrong — the Makefile grep missed theos's layout-directory convention. The `layout/DEBIAN/postinst`/`prerm` scripts are about the safe-mode reset and the MobileGestalt restore, not the clip.) A fresh install therefore has the clip.
+- Everything else Insula draws is **code-drawn** (the island elements, the cards, the prompt, the download views). Code-drawn variants cost nothing to ship and carry no asset pipeline.
+
+## 2. The variant set (builder decision — the owner's aesthetic veto applies)
+
+| Variant | What it is | Source |
+|---|---|---|
+| **Classic** | The existing clip, unchanged — the default, so the owner's phone behaves exactly as today | The mp4 on the phone (and, once packaged, in the deb) |
+| **Pulse** | Code-drawn: a soft dot at the island's centre breathes — scale + opacity in, twice out, then a gentle fade | Core Animation, no assets |
+| **Wave** | Code-drawn: a light sweep crosses the island once, left to right, like a sunrise passing | Core Animation, no assets |
+| **Bloom** | Code-drawn: one small ring blooms outward from the centre (stroke grows, fades), then a second, fainter | Core Animation, no assets |
+
+Three code-drawn variants, all quiet and on-brand (the project's register: restrained, dark, one accent). The clip stays as Classic — it is the owner's, it works, and removing it would change his phone's behaviour.
+
+## 3. Behaviour and mechanics
+
+- **Preference**: `IslandStartupHelloVariant` (string: `classic` / `pulse` / `wave` / `bloom`; default `classic`). Read into a global by `preferencesChanged`; the Hello's builder dispatches on it at presentation time (live — changing it needs no respring; the existing `IslandStartupHelloEnabled` toggle and its respring semantics are untouched).
+- **One presentation path, four content views**: the queue, the element, the timeout, the cooldown, the skip conditions and the pair-3 gate all stay exactly as they are — only the content view inside the element differs (Classic: the existing AVPlayer view; the others: a UIView-driven animation view with the same lifetime contract — it ends, the element leaves after the same end-hold).
+- **Timing**: the code-drawn variants match the clip's feel — a few seconds of motion, then the end-hold, then the element leaves (the existing constants govern; the animation view reports "finished" the way the player's end-of-clip notification does today).
+- **Classic without the file**: the variant is requested but the mp4 is missing for any reason ⇒ the **existing** placeholder-card path stands (the builder logs `video asset missing...; retaining the placeholder card` and the presenter's prototype-duration branch presents the card) — no new fallback was added; the design's earlier "fall back to pulse" idea was rejected in favour of the mechanism that already exists. Defensive only: the clip is packaged (section 1), so this path should never fire on a normal install.
+- **No packaging work needed**: the clip already ships in the deb via `layout/` (section 1) — the variants feature adds no asset plumbing; the code-drawn variants need no files at all.
+- **Apple Mode / safe mode**: unchanged — the Hello is already off in Apple Mode (`islandStartupHelloEnabled` forced off) and inert in safe mode.
+
+## 4. Tellus
+
+The **Startup settings page** (StartupSettingsView — where the Hello toggle lives) gains a "Startup Animation" picker: Classic / Pulse / Wave / Bloom, one-line descriptions, the chosen variant's name shown. Reset-This-Page removes the key (= Classic). Footer: "Needs Insula 0.5.0 or later."
+
+## 5. Acceptance (the device check)
+
+- **Remote (mechanics)**: set each variant remotely (`defaults write` + `notifyutil -p com.wilburt.oiti/PrefsChanged`), respring (a respring is a fresh boot — the Hello's natural trigger; the five-minute cooldown is bypassed by clearing the last-play key or waiting it out) ⇒ the log shows which variant presented (`startup prototype presented (variant pulse)` — the log gains the variant name), the element's lifetime matches the constants, the cooldown and skip conditions behave identically for every variant, and the pair-3 gate skips all of them inside a window.
+- **The packaged clip**: the deb contains `/var/jb/Library/Application Support/OITI/StartupHello.mp4` (verified by inspecting the built deb — it has since 0.4.1; re-verified for the variants build so the claim stays true).
+- **The owner's eyes**: the three code-drawn animations' look and feel (they are new motion design — his veto shapes them; each is a small, self-contained view, so a redo is cheap).
+
+## 6. Way back
+
+Pick Classic (or remove the key) ⇒ today's behaviour exactly. The code change is additive: one preference, a dispatch in the Hello's content builder, three small animation views, the Tellus picker, the packaging change. Reverting restores the single-clip path.

@@ -63,6 +63,7 @@ void OITIRemoveNoticeItem(NSDictionary *item, NSString *reason) {
         [[NSNotificationCenter defaultCenter] removeObserver:playbackObserver];
     }
     [(OITIStartupVideoView *)item[@"startupVideoView"] stopPlayback];
+    [(OITIStartupAnimationView *)item[@"startupAnimationView"] stopAnimation];
     if (wasNewest && index > 0) {
         OITIScheduleNoticeTimeout((NSMutableDictionary *)sIslandNoticeItems[index - 1]);
         OITISetNoticeLayout(sIslandNoticeItems[index - 1], OITINoticeStyle(), YES);
@@ -272,14 +273,30 @@ BOOL OITIPresentNoticeElement(NSDictionary<NSString *, NSString *> *info, NSStri
             [primaryView addSubview:downloadChevron];
             downloadChevron.frame = CGRectMake(headlineFrame.size.width - 17.0, (headlineFrame.size.height - 13.0) / 2.0, 13.0, 13.0);
         }
-        OITIStartupVideoView *startupVideoView = startupHello ? OITIBuildStartupVideoView() : nil;
-        if (startupVideoView) {
+        // 0.5.0 feature 4 (DESIGN-Startup-Variants.md): the variant decides the content view. Classic is the
+        // clip (unchanged path, including its placeholder fallback when the file is missing); the others are
+        // code-drawn. An unknown value falls back to the clip -- preferencesChanged validates it too, so this
+        // is belt and braces.
+        OITIStartupVideoView *startupVideoView = nil;
+        OITIStartupAnimationView *startupAnimationView = nil;
+        if (startupHello) {
+            if ([islandStartupHelloVariant isEqualToString:@"classic"]) {
+                startupVideoView = OITIBuildStartupVideoView();
+            } else {
+                startupAnimationView = OITIBuildStartupAnimationView(islandStartupHelloVariant);
+                if (!startupAnimationView) {
+                    [sLog logLevel:1 tag:@"HELLO" format:@"unknown startup variant '%@'; falling back to the clip", islandStartupHelloVariant];
+                    startupVideoView = OITIBuildStartupVideoView();
+                }
+            }
+        }
+        if (startupVideoView || startupAnimationView) {
             // The normal notification chrome puts an app icon on the left and a short title on
             // the trailing side. A startup animation is the entire card, so leave those slots
             // empty and let the video occupy the expanded content area by itself.
             leadingView = [[UIView alloc] initWithFrame:CGRectZero];
             trailingView = [[UIView alloc] initWithFrame:CGRectZero];
-            primaryView = startupVideoView;
+            primaryView = startupVideoView ? (UIView *)startupVideoView : (UIView *)startupAnimationView;
             secondaryView = [[UIView alloc] initWithFrame:CGRectZero];
         }
         id leadingProvider = [[providerClass alloc] initWithView:leadingView];
@@ -323,6 +340,11 @@ BOOL OITIPresentNoticeElement(NSDictionary<NSString *, NSString *> *info, NSStri
                 NSTimeInterval duration = startupVideoView.mediaDuration;
                 // clip + the last-frame hold + the same 2 s margin as before; the element's alert timer answers this value too
                 item[@"timeoutDuration"] = @(duration > 0 ? MIN(duration + kOITIStartupHelloEndHold + 2.0, 120.0) : 60.0);
+            } else if (startupAnimationView) {
+                // The code-drawn variant: the same contract -- the animation's duration + the end-hold + the margin.
+                item[@"startupAnimationView"] = startupAnimationView;
+                NSTimeInterval duration = startupAnimationView.animationDuration;
+                item[@"timeoutDuration"] = @(MIN(duration + kOITIStartupHelloEndHold + 2.0, 120.0));
             } else {
                 item[@"timeoutDuration"] = @(kOITIStartupHelloPrototypeDuration);
             }
@@ -408,6 +430,30 @@ BOOL OITIPresentNoticeElement(NSDictionary<NSString *, NSString *> *info, NSStri
                 if (![sIslandNoticeItems containsObject:item]) return;
                 [startupVideoView startPlayback];
                 [sLog logLevel:1 tag:@"HELLO" format:@"video playback started"];
+            });
+        }
+
+        if (startupAnimationView) {
+            // The code-drawn variant's contract, mirroring the clip's: the view runs its animation and calls
+            // its finish handler once; the end-hold keeps the (now empty) card on screen exactly as long as
+            // the clip's black frame stays, then the element goes.
+            __weak NSMutableDictionary *weakItem = item;
+            startupAnimationView.finishHandler = ^{
+                NSMutableDictionary *strongItem = weakItem;
+                if (!strongItem || ![sIslandNoticeItems containsObject:strongItem]) return;
+                [sLog logLevel:1 tag:@"HELLO" format:@"startup animation finished; holding the empty card %.2f s before removing the startup element",
+                 (double)kOITIStartupHelloEndHold];
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kOITIStartupHelloEndHold * NSEC_PER_SEC)),
+                               dispatch_get_main_queue(), ^{
+                    NSMutableDictionary *heldItem = weakItem;
+                    if (!heldItem || ![sIslandNoticeItems containsObject:heldItem]) return;
+                    OITIRemoveNoticeItem(heldItem, @"animation-finished");
+                });
+            };
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (![sIslandNoticeItems containsObject:item]) return;
+                [startupAnimationView startAnimation];
+                [sLog logLevel:1 tag:@"HELLO" format:@"startup animation started (variant %@)", islandStartupHelloVariant];
             });
         }
 

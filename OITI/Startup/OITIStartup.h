@@ -14,12 +14,27 @@
 - (void)stopPlayback;
 @end
 
+// The code-drawn startup animation variants (0.5.0 feature 4, DESIGN-Startup-Variants.md): Pulse, Wave and
+// Bloom. The same lifetime contract as the clip view -- a duration, a start, one finish -- drawn with Core
+// Animation, no assets and no player. The card chrome matches the video view (black, continuous 24 pt corners,
+// the familiar 260x146 frame) so swapping the variant never changes the card's shape.
+@interface OITIStartupAnimationView : UIView
+@property (nonatomic, copy, nullable) void (^finishHandler)(void);   // called exactly once when the animation is over
+@property (nonatomic, readonly) NSTimeInterval animationDuration;
+- (instancetype)initWithVariant:(NSString *)variant;
+- (void)startAnimation;
+- (void)stopAnimation;
+@end
+
 extern const NSTimeInterval kOITIStartupHelloPrototypeDuration;
 extern const NSTimeInterval kOITIStartupHelloEndHold;   // seconds the last frame stays after the clip ends (v0.3.0 polish)
 extern BOOL islandStartupHelloEnabled;   // defined in Shared/OITIState.xm
+extern NSString *islandStartupHelloVariant;   // defined in Shared/OITIState.xm (0.5.0 feature 4)
 extern BOOL sStartupHelloObservationWindowOpen;
 extern BOOL sStartupHelloActivitySeen;
 extern NSMutableDictionary *sStartupHelloItem;
 void OITICancelStartupHello(NSString *reason);
 OITIStartupVideoView *OITIBuildStartupVideoView(void);
+// Builds the code-drawn view for the variant; nil for an unknown variant (the caller falls back to the clip).
+OITIStartupAnimationView *OITIBuildStartupAnimationView(NSString *variant);
 void OITIRunStartupHello(void);

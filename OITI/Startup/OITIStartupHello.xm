@@ -83,6 +83,163 @@ OITIStartupVideoView *OITIBuildStartupVideoView(void) {
     return view;
 }
 
+// ---- The code-drawn startup animation variants (0.5.0 feature 4, DESIGN-Startup-Variants.md) ----------------
+// Pulse, Wave and Bloom: the same lifetime contract as the clip view -- a duration, a start, one finish --
+// drawn with Core Animation, no assets and no player. Every variant's end state is an empty black card (each
+// animated property returns to its invisible initial state when its animation ends), so the end-hold looks
+// exactly like the clip's black frame. The card chrome matches the video view (black, continuous 24 pt
+// corners, the familiar 260x146 frame) so swapping the variant never changes the card's shape.
+
+static NSTimeInterval OITIStartupVariantDuration(NSString *variant) {
+    if ([variant isEqualToString:@"pulse"]) return 3.2;
+    if ([variant isEqualToString:@"wave"]) return 2.8;
+    if ([variant isEqualToString:@"bloom"]) return 3.0;
+    return 0;
+}
+
+@implementation OITIStartupAnimationView {
+    NSString *_variant;
+    CALayer *_dot;               // pulse
+    CAGradientLayer *_band;      // wave
+    CAShapeLayer *_ring1;        // bloom
+    CAShapeLayer *_ring2;
+    BOOL _finished;
+    BOOL _started;
+}
+
+- (instancetype)initWithVariant:(NSString *)variant {
+    self = [super initWithFrame:CGRectMake(0, 0, 260, 146)];
+    if (!self) return nil;
+    _variant = [variant copy];
+    self.backgroundColor = UIColor.blackColor;
+    self.layer.cornerRadius = 24.0;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    self.layer.masksToBounds = YES;
+    self.isAccessibilityElement = NO;
+    CGPoint center = CGPointMake(130.0, 73.0);
+    if ([_variant isEqualToString:@"pulse"]) {
+        _dot = [CALayer layer];
+        _dot.frame = CGRectMake(center.x - 11, center.y - 11, 22, 22);
+        _dot.cornerRadius = 11.0;
+        _dot.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.92].CGColor;
+        _dot.opacity = 0.0;   // invisible until the animation starts; the end state is invisible again
+        [self.layer addSublayer:_dot];
+    } else if ([_variant isEqualToString:@"wave"]) {
+        _band = [CAGradientLayer layer];
+        _band.frame = CGRectMake(-90, 0, 90, 146);
+        _band.colors = @[ (id)[UIColor clearColor].CGColor,
+                          (id)[UIColor colorWithWhite:1.0 alpha:0.5].CGColor,
+                          (id)[UIColor clearColor].CGColor ];
+        _band.startPoint = CGPointMake(0.0, 0.5);
+        _band.endPoint = CGPointMake(1.0, 0.5);
+        [self.layer addSublayer:_band];
+    } else {
+        _ring1 = [self bloomRingWithCenter:center];
+        _ring2 = [self bloomRingWithCenter:center];
+    }
+    return self;
+}
+
+- (CAShapeLayer *)bloomRingWithCenter:(CGPoint)center {
+    CAShapeLayer *ring = [CAShapeLayer layer];
+    ring.frame = CGRectMake(center.x - 13, center.y - 13, 26, 26);
+    ring.path = [UIBezierPath bezierPathWithOvalInRect:ring.bounds].CGPath;
+    ring.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.85].CGColor;
+    ring.lineWidth = 2.0;
+    ring.fillColor = [UIColor clearColor].CGColor;
+    ring.opacity = 0.0;   // invisible until the animation starts
+    ring.anchorPoint = CGPointMake(0.5, 0.5);
+    [self.layer addSublayer:ring];
+    return ring;
+}
+
+- (CGSize)intrinsicContentSize { return CGSizeMake(260.0, 146.0); }
+- (CGSize)sizeThatFits:(CGSize)size { return CGSizeMake(260.0, 146.0); }
+- (NSTimeInterval)animationDuration { return OITIStartupVariantDuration(_variant); }
+
+- (void)startAnimation {
+    if (_started) return;
+    _started = YES;
+    NSTimeInterval duration = OITIStartupVariantDuration(_variant);
+    if (duration <= 0) return;
+    if (_dot) {
+        // Pulse: the dot breathes -- two swells, then fades out. Scale and opacity share the key times.
+        NSArray<NSNumber *> *times = @[ @(0.0), @(0.26), @(0.5), @(0.74), @(1.0) ];
+        CAKeyframeAnimation *scale = [CAKeyframeAnimation animationWithKeyPath:@"transform"];
+        NSMutableArray *scales = [NSMutableArray array];
+        for (NSNumber *s in @[ @(0.55), @(1.12), @(0.92), @(1.12), @(0.55) ]) {
+            [scales addObject:[NSValue valueWithCATransform3D:CATransform3DMakeScale(s.doubleValue, s.doubleValue, 1.0)]];
+        }
+        scale.values = scales;
+        scale.keyTimes = times;
+        scale.duration = duration;
+        scale.calculationMode = kCAAnimationLinear;
+        CAKeyframeAnimation *fade = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
+        fade.values = @[ @(0.0), @(1.0), @(0.8), @(1.0), @(0.0) ];
+        fade.keyTimes = times;
+        fade.duration = duration;
+        fade.calculationMode = kCAAnimationLinear;
+        [_dot addAnimation:scale forKey:@"pulseScale"];
+        [_dot addAnimation:fade forKey:@"pulseFade"];
+    } else if (_band) {
+        // Wave: one light sweep across the card, left to right.
+        CABasicAnimation *sweep = [CABasicAnimation animationWithKeyPath:@"position.x"];
+        sweep.fromValue = @(-45.0);
+        sweep.toValue = @(305.0);
+        sweep.duration = duration;
+        sweep.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        [_band addAnimation:sweep forKey:@"waveSweep"];
+    } else {
+        // Bloom: two rings bloom outward, staggered; each grows and fades as it goes.
+        for (CAShapeLayer *ring in @[ _ring1, _ring2 ]) {
+            NSTimeInterval delay = (ring == _ring1) ? 0.0 : 0.7;
+            CAKeyframeAnimation *grow = [CAKeyframeAnimation animationWithKeyPath:@"transform"];
+            grow.values = @[ [NSValue valueWithCATransform3D:CATransform3DMakeScale(0.4, 0.4, 1.0)],
+                             [NSValue valueWithCATransform3D:CATransform3DMakeScale(1.7, 1.7, 1.0)] ];
+            grow.keyTimes = @[ @(0.0), @(1.0) ];
+            grow.duration = 1.6;
+            grow.beginTime = CACurrentMediaTime() + delay;
+            grow.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+            CAKeyframeAnimation *fade = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
+            fade.values = @[ @(0.9), @(0.0) ];
+            fade.keyTimes = @[ @(0.0), @(1.0) ];
+            fade.duration = 1.6;
+            fade.beginTime = CACurrentMediaTime() + delay;
+            fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+            [ring addAnimation:grow forKey:@"bloomGrow"];
+            [ring addAnimation:fade forKey:@"bloomFade"];
+        }
+    }
+    // One finish, after the full duration: the presenter holds the (now empty) card for the end-hold and
+    // removes it -- the same contract the clip's end-of-play notification drives.
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(duration * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || strongSelf->_finished) return;
+        strongSelf->_finished = YES;
+        if (strongSelf.finishHandler) strongSelf.finishHandler();
+    });
+}
+
+- (void)stopAnimation {
+    [_dot removeAllAnimations];
+    [_band removeAllAnimations];
+    [_ring1 removeAllAnimations];
+    [_ring2 removeAllAnimations];
+    _finished = YES;   // a stopped animation never calls its handler (the item is going away anyway)
+}
+@end
+
+OITIStartupAnimationView *OITIBuildStartupAnimationView(NSString *variant) {
+    if (OITIStartupVariantDuration(variant) <= 0) {
+        [sLog logLevel:1 tag:@"HELLO" format:@"unknown startup variant '%@'", variant];
+        return nil;
+    }
+    OITIStartupAnimationView *view = [[OITIStartupAnimationView alloc] initWithVariant:variant];
+    if (view) [sLog logLevel:1 tag:@"HELLO" format:@"created code-drawn startup variant %@ duration=%.2fs", variant, (double)view.animationDuration];
+    return view;
+}
+
 
 static BOOL OITIStartupHelloIsAtUnlockedHomeScreen(BOOL *stateAvailable) {
     if (stateAvailable) *stateAvailable = NO;

@@ -134,6 +134,12 @@ void preferencesChanged(void) {
     islandQuietHoursEnabled = [sOITIPreferences boolForKey:@"IslandQuietHoursEnabled" default:NO];
     islandQuietHoursStartMinutes = MAX(0, MIN(1439, [sOITIPreferences integerForKey:@"IslandQuietHoursStartMinutes" default:1380]));
     islandQuietHoursEndMinutes = MAX(0, MIN(1439, [sOITIPreferences integerForKey:@"IslandQuietHoursEndMinutes" default:420]));
+    // 0.5.0 feature 4 (DESIGN-Startup-Variants.md): the Hello's animation variant. Validated here so the
+    // presenter never sees a value it must defend against; missing or unknown is Classic, today's behaviour.
+    NSString *helloVariant = [sOITIPreferences stringForKey:@"IslandStartupHelloVariant" default:@"classic"] ?: @"classic";
+    NSArray<NSString *> *knownVariants = @[ @"classic", @"pulse", @"wave", @"bloom" ];
+    if (![knownVariants containsObject:helloVariant]) helloVariant = @"classic";
+    islandStartupHelloVariant = helloVariant;
     // Phase 4: the music app the user chose for the AirPods prompt. A stored choice, not a customisation
     // toggle, so Apple Mode does not clear it -- Rule 2 is gated by islandQueuingEnabled (forced off in Apple
     // Mode), so the prompt stays off there while the choice is preserved for when it is turned back on.
