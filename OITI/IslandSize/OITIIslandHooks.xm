@@ -206,6 +206,70 @@ static void OITIHandleIslandTouch(UITouch *touch) {
                         NSStringFromCGPoint(screenPoint), windowClass, viewClass, (unsigned long)touch.tapCount, zoneNote);
     // Every touch also arrives as a copy in _UISystemGestureWindow (no view); the real one follows it. Only the real one decides.
     if ([windowClass isEqualToString:@"_UISystemGestureWindow"]) return;
+
+    // Easter egg 1 "Ripple" (DESIGN-Easter-Eggs.md): a long press (~0.8 s) on the idle Island blooms one
+    // soft ring from the press point. A held touch keeps tapCount 1, so the double-tap logic below never
+    // sees it and the two gestures coexist without interference; the egg's gates are the double-tap's own
+    // (idle, unlocked, not Apple Mode, Insula on), logged the same way. Found, not configured: no setting.
+    if (touch.tapCount == 1) {
+        UITouch *heldTouch = touch;
+        CGPoint ripplePoint = screenPoint;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (heldTouch.phase != UITouchPhaseBegan) return;   // released or cancelled: a tap, not a hold
+            NSString *eggReason = nil;
+            if (sSafeModeActive) {
+                eggReason = @"safe mode";
+            } else if (sAppleMode) {
+                eggReason = @"Apple Mode";
+            } else if (!islandEnabled) {
+                eggReason = @"Insula is off";
+            } else if (sIslandNoticeItems.count > 0 || sDownloadItem) {
+                eggReason = @"Insula is showing an element";
+            } else if (OITIDoubleTapLockReason()) {
+                eggReason = OITIDoubleTapLockReason();
+            }
+            if (eggReason) {
+                [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"easter egg: ripple rejected: %@", eggReason];
+                return;
+            }
+            UIWindow *window = heldTouch.window;
+            if (!window) return;
+            // The status bar window is not transformed (the double-tap code's own finding), so the screen
+            // point is the window point. One ring, one bloom, gone.
+            CGFloat diameter = 24.0;
+            CAShapeLayer *ring = [CAShapeLayer layer];
+            ring.frame = CGRectMake(ripplePoint.x - diameter / 2.0, ripplePoint.y - diameter / 2.0, diameter, diameter);
+            ring.path = [UIBezierPath bezierPathWithOvalInRect:ring.bounds].CGPath;
+            ring.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.9].CGColor;
+            ring.lineWidth = 2.0;
+            ring.fillColor = [UIColor clearColor].CGColor;
+            [window.layer addSublayer:ring];
+            if (UIAccessibilityIsReduceMotionEnabled()) {
+                [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"easter egg: ripple skipped (Reduce Motion)"];
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    [ring removeFromSuperlayer];
+                });
+                return;
+            }
+            CABasicAnimation *grow = [CABasicAnimation animationWithKeyPath:@"transform"];
+            grow.fromValue = [NSValue valueWithCATransform3D:CATransform3DMakeScale(0.3, 0.3, 1.0)];
+            grow.toValue = [NSValue valueWithCATransform3D:CATransform3DMakeScale(2.8, 2.8, 1.0)];
+            grow.duration = 0.7;
+            grow.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+            CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+            fade.fromValue = @(0.9);
+            fade.toValue = @(0.0);
+            fade.duration = 0.7;
+            fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+            [ring addAnimation:grow forKey:@"rippleGrow"];
+            [ring addAnimation:fade forKey:@"rippleFade"];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.75 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [ring removeFromSuperlayer];
+            });
+            [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"easter egg: ripple at %@", NSStringFromCGPoint(ripplePoint)];
+        });
+    }
+
     if (touch.tapCount != 2 || !sExtrasDoubleTapOpensTellus) return;
 
     NSString *reason = nil;

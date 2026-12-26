@@ -468,6 +468,16 @@ BOOL OITIPresentNoticeElement(NSDictionary<NSString *, NSString *> *info, NSStri
             });
         }
 
+        if (startupHello && (startupVideoView || startupAnimationView)) {
+            // Easter egg 2 "First snow" (DESIGN-Easter-Eggs.md): in the seasonal window the Hello card
+            // carries one snowflake; the helper owns the window check, the Reduce Motion gate and the log.
+            UIView *helloCard = startupVideoView ? (UIView *)startupVideoView : (UIView *)startupAnimationView;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (![sIslandNoticeItems containsObject:item]) return;
+                OITIPlayFirstSnowOn(helloCard);
+            });
+        }
+
         if ([sLog isLoggingAtLevel:1]) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.9 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 if (![sIslandNoticeItems containsObject:item]) return;

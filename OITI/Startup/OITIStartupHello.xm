@@ -240,6 +240,67 @@ OITIStartupAnimationView *OITIBuildStartupAnimationView(NSString *variant) {
     return view;
 }
 
+// ---- Easter egg 2 "First snow" (DESIGN-Easter-Eggs.md) ------------------------------------------------------
+// Between December 20 and January 2 the Hello card carries one faint snowflake drifting across it -- found,
+// not configured, on top of any variant (classic or code-drawn). The window is a hardcoded seasonal moment
+// (the design doc says so, so the expiry reads as intentional); outside it the function is silent. Reduce
+// Motion skips the snowflake and logs the skip, so a device check can see the gate worked.
+
+static BOOL OITIStartupHelloIsInSnowWindow(void) {
+    NSCalendar *calendar = [NSCalendar currentCalendar];
+    NSDateComponents *components = [calendar components:(NSCalendarUnitMonth | NSCalendarUnitDay) fromDate:[NSDate date]];
+    NSInteger month = components.month;
+    NSInteger day = components.day;
+    return (month == 12 && day >= 20) || (month == 1 && day <= 2);
+}
+
+void OITIPlayFirstSnowOn(UIView *card) {
+    if (!card) return;
+    if (!OITIStartupHelloIsInSnowWindow()) return;   // outside the season: no snow, no log
+    // One small six-point flake (three strokes crossing at 60 degrees), drawn in a 10x10 layer.
+    CGFloat arm = 5.0;
+    CAShapeLayer *flake = [CAShapeLayer layer];
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    for (int i = 0; i < 3; i++) {
+        CGFloat angle = (CGFloat)i * (CGFloat)M_PI / 3.0;
+        CGFloat dx = cos(angle) * arm;
+        CGFloat dy = sin(angle) * arm;
+        [path moveToPoint:CGPointMake(arm - dx, arm - dy)];
+        [path addLineToPoint:CGPointMake(arm + dx, arm + dy)];
+    }
+    flake.path = path.CGPath;
+    flake.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.75].CGColor;
+    flake.lineWidth = 1.0;
+    flake.frame = CGRectMake(0, 0, arm * 2, arm * 2);
+    [card.layer addSublayer:flake];
+    CGFloat cardWidth = card.bounds.size.width;
+    CGFloat cardHeight = card.bounds.size.height;
+    CAKeyframeAnimation *drift = [CAKeyframeAnimation animationWithKeyPath:@"position"];
+    drift.values = @[ [NSValue valueWithCGPoint:CGPointMake(cardWidth * 0.30, -6.0)],
+                      [NSValue valueWithCGPoint:CGPointMake(cardWidth * 0.52, cardHeight * 0.5)],
+                      [NSValue valueWithCGPoint:CGPointMake(cardWidth * 0.62, cardHeight + 6.0)] ];
+    drift.keyTimes = @[ @(0.0), @(0.5), @(1.0) ];
+    drift.duration = 2.5;
+    drift.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    CAKeyframeAnimation *fade = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
+    fade.values = @[ @(0.0), @(0.75), @(0.0) ];
+    fade.keyTimes = @[ @(0.0), @(0.5), @(1.0) ];
+    fade.duration = 2.5;
+    if (UIAccessibilityIsReduceMotionEnabled()) {
+        [sLog logLevel:1 tag:@"HELLO" format:@"easter egg: first snow skipped (Reduce Motion)"];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [flake removeFromSuperlayer];
+        });
+        return;
+    }
+    [flake addAnimation:drift forKey:@"snowDrift"];
+    [flake addAnimation:fade forKey:@"snowFade"];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.55 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [flake removeFromSuperlayer];
+    });
+    [sLog logLevel:1 tag:@"HELLO" format:@"easter egg: first snow"];
+}
+
 
 static BOOL OITIStartupHelloIsAtUnlockedHomeScreen(BOOL *stateAvailable) {
     if (stateAvailable) *stateAvailable = NO;

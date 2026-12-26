@@ -37,4 +37,8 @@ void OITICancelStartupHello(NSString *reason);
 OITIStartupVideoView *OITIBuildStartupVideoView(void);
 // Builds the code-drawn view for the variant; nil for an unknown variant (the caller falls back to the clip).
 OITIStartupAnimationView *OITIBuildStartupAnimationView(NSString *variant);
+// Easter egg 2 "First snow" (DESIGN-Easter-Eggs.md): one snowflake drifts across the Hello card inside the
+// seasonal window (December 20 - January 2); silent outside it. Owns the window check, the Reduce Motion
+// gate and the log.
+void OITIPlayFirstSnowOn(UIView *card);
 void OITIRunStartupHello(void);
