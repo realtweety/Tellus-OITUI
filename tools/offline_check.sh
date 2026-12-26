@@ -19,7 +19,12 @@ LLVM_NM=${LLVM_NM:-$(command -v llvm-nm-18 || command -v llvm-nm)}
 OUT=$(mktemp -d)
 SHIM=$OUT/shim/CydiaSubstrate; mkdir -p "$SHIM"
 cp "$THEOS/vendor/lib/CydiaSubstrate.framework/Headers/CydiaSubstrate.h" "$SHIM/" 2>/dev/null
-COMMON=(-x objective-c -std=gnu11 -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -Wno-everything -ferror-limit=100
+# -Wno-everything keeps system-header noise out, but theos/CI builds with a blanket -Werror, so a warning
+# CI turns into an error would sail through here unnoticed. Re-enable (as errors) the two classes that have
+# bitten this project before: incompatible-pointer-types (a CALayer* into a CAShapeLayer*, 26 Dec 2026) and
+# nullability-completeness (the OITIPreferences.h lesson, twice). Add more here if CI ever errors on another.
+COMMON=(-x objective-c -std=gnu11 -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -Wno-everything
+        -Werror=incompatible-pointer-types -Werror=nullability-completeness -ferror-limit=100
         -I. -I"$ROOT/OITCore/include" -I"$OUT/shim" -I"$THEOS/include" -I"$THEOS/vendor/include"
         -I"$THEOS/vendor/lib/CydiaSubstrate.framework/Headers" -I"$THEOS/vendor/orion/Sources" -include "$THEOS/Prefix.pch")
 fail=0
@@ -46,7 +51,8 @@ echo "== Settings bundle (clang -fsyntax-only)"
 cd "$ROOT/OITI/OITIPrefs"
 for f in *.m; do
   clang -x objective-c -std=gnu11 -fsyntax-only -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -I. -I.. -I"$ROOT/OITCore/include" \
-        -I"$THEOS/include" -I"$THEOS/vendor/include" -F"$SDK/System/Library/PrivateFrameworks" -Wno-everything -ferror-limit=50 "$f" 2> "$OUT/prefs_$f.err"
+        -I"$THEOS/include" -I"$THEOS/vendor/include" -F"$SDK/System/Library/PrivateFrameworks" -Wno-everything \
+        -Werror=incompatible-pointer-types -Werror=nullability-completeness -ferror-limit=50 "$f" 2> "$OUT/prefs_$f.err"
   n=$(grep -c 'error:' "$OUT/prefs_$f.err"); echo "  $f errors=$n"
   [ "$n" -gt 0 ] && { grep 'error:' "$OUT/prefs_$f.err" | head -3; fail=1; }
 done
