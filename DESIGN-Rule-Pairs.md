@@ -6,7 +6,7 @@ The rule table (`OITI/IslandContent/OITIContentRules.xm`) is the machinery; pair
 
 ## Pair 1 — elements that yield to Insula notices (built in this pass)
 
-**Shape.** Rule 1 generalised: when an Insula notification is about to present (trigger (a)), every tracked registration whose element type the owner has opted into ends via `dropForGood`. Charging stays always-on under the master switch (rule 1's behaviour is unchanged — it now runs through the generalised path); the new types are each behind their own Tellus toggle, **default off**:
+**Shape.** Rule 1 generalised: when an Insula notification is about to present (trigger (a)), every tracked registration whose element type the owner has opted into ends via `dropForGood`. Charging stays always-on under the master switch (rule 1's behaviour is unchanged — it now runs through the generalised path); the new types are each behind their own Tellus toggle. **Defaults (owner, 25 Dec, after the first build): ON — the yields are part of the queuing system's package, "like the other yielding stuff" (charging has no toggle; these behave the same way unless unticked). The toggles remain as per-element opt-outs.**
 
 | Prefs key | Tellus toggle | Element |
 |---|---|---|
@@ -14,7 +14,7 @@ The rule table (`OITI/IslandContent/OITIContentRules.xm`) is the machinery; pair
 | `islandYieldNowPlayingEnabled` | "Now Playing Yields to Notices" | `systemApertureElementIdentifierNowPlaying` |
 | `islandYieldHotspotEnabled` | "Hotspot Yields to Notices" | `SBSystemApertureStatusBarPillElement…tethering…` |
 
-**Why.** The logic the owner already approved for charging — "a notice matters more than Apple's chip right now" — extended to the other elements the research found on his phone. Each type is opt-in because the right answer differs per element: hiding the music chip mid-song might be unwelcome, hiding the countdown might be welcome.
+**Why.** The logic the owner already approved for charging — "a notice matters more than Apple's chip right now" — extended to the other elements the research found on his phone. The per-element toggles exist because the right answer can differ per element (hiding the music chip mid-song might be unwelcome): with the defaults ON, an element whose yielding misbehaves (the re-show question below) is one untick away.
 
 **Builder calls.**
 
@@ -23,6 +23,7 @@ The rule table (`OITI/IslandContent/OITIContentRules.xm`) is the machinery; pair
 3. The toggles are **live** (read into globals by `preferencesChanged`; the matchers read the globals at evaluation) — no respring, unlike the master switch, which gates hook installation. Apple Mode forces all three off (same reasoning as `islandQueuingEnabled`: these customise Apple's elements).
 4. Tellus: three toggles in the Insula Queuing System section + Reset-This-Page entries. Three toggles over a multi-select controller: simpler, matches the existing row pattern; revisitable if the list grows.
 5. Way back: untick the toggles (or Apple Mode / master switch off) and only rule 1's behaviour remains; the code change is additive (matchers + a generalised loop + three globals).
+6. **Builder call superseded once (owner, 25 Dec, after the first build):** the three toggles ship default ON, not opt-in -- "included in 'Use the Queuing System' like the other yielding stuff". The toggles stay as per-element opt-outs (removing them entirely was not asked for and would take the music-chip escape hatch away).
 
 **Device-check questions — the phone decides these:**
 

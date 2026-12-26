@@ -111,9 +111,9 @@ extern BOOL islandNotificationsHideBanner;
 extern BOOL sIslandNotificationStackEnabled;
 extern CGFloat sIslandNoticeDuration;
 extern BOOL islandQueuingEnabled;   // the "Insula Queuing System" drop rules (IslandContent/OITIContentRules.xm); off by default, off in Apple Mode
-extern BOOL islandYieldTimerEnabled;       // rule pair 1 (DESIGN-Rule-Pairs.md): the timer element yields to Insula notices; off by default, live, off in Apple Mode
-extern BOOL islandYieldNowPlayingEnabled;  // rule pair 1: the now-playing element yields to Insula notices; off by default, live, off in Apple Mode
-extern BOOL islandYieldHotspotEnabled;     // rule pair 1: the hotspot element yields to Insula notices; off by default, live, off in Apple Mode
+extern BOOL islandYieldTimerEnabled;       // rule pair 1 (DESIGN-Rule-Pairs.md): the timer element yields to Insula notices; on by default (part of the queuing package), live, off in Apple Mode
+extern BOOL islandYieldNowPlayingEnabled;  // rule pair 1: the now-playing element yields to Insula notices; on by default, live, off in Apple Mode
+extern BOOL islandYieldHotspotEnabled;     // rule pair 1: the hotspot element yields to Insula notices; on by default, live, off in Apple Mode
 extern NSString *islandMusicAppBundleID;   // phase 4: the music app the user chose for the AirPods prompt (IslandMusicAppBundleID); empty = none chosen
 
 // The MobileGestalt cache location and keys (defined in Shared/OITIState.xm). The startup self-check (Safety/) and
