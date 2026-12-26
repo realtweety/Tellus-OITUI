@@ -6,24 +6,25 @@ The rule table (`OITI/IslandContent/OITIContentRules.xm`) is the machinery; pair
 
 ## Pair 1 — elements that yield to Insula notices (built in this pass)
 
-**Shape.** Rule 1 generalised: when an Insula notification is about to present (trigger (a)), every tracked registration whose element type the owner has opted into ends via `dropForGood`. Charging stays always-on under the master switch (rule 1's behaviour is unchanged — it now runs through the generalised path); the new types are each behind their own Tellus toggle. **Defaults (owner, 25 Dec, after the first build): ON — the yields are part of the queuing system's package, "like the other yielding stuff" (charging has no toggle; these behave the same way unless unticked). The toggles remain as per-element opt-outs.**
+**Shape.** Rule 1 generalised: when an Insula notification is about to present (trigger (a)), every tracked registration whose element type is one of the package's yields via `dropForGood`. **The yields are unconditional under the master switch, charging-style (owner, 25 Dec, second call: "Since the three new things are included and always on when the 'Use Queuing System' toggle is on, we should get rid of the other three new toggles")** — charging, timer, now-playing and hotspot all yield when the queuing system is on; there are no per-element prefs keys, globals or Tellus controls:
 
-| Prefs key | Tellus toggle | Element |
-|---|---|---|
-| `islandYieldTimerEnabled` | "Timer Yields to Notices" | `systemApertureElementIdentifierTimer` |
-| `islandYieldNowPlayingEnabled` | "Now Playing Yields to Notices" | `systemApertureElementIdentifierNowPlaying` |
-| `islandYieldHotspotEnabled` | "Hotspot Yields to Notices" | `SBSystemApertureStatusBarPillElement…tethering…` |
+| Element | Matcher (identifier, per the research's verified matchers) |
+|---|---|
+| charging | `SBChargingSystemApertureElementProvider` (rule 1, unchanged) |
+| timer | `systemApertureElementIdentifierTimer` |
+| now playing | `systemApertureElementIdentifierNowPlaying` |
+| hotspot | identifier prefixed `SBSystemApertureStatusBarPillElement` and containing `tethering` |
 
-**Why.** The logic the owner already approved for charging — "a notice matters more than Apple's chip right now" — extended to the other elements the research found on his phone. The per-element toggles exist because the right answer can differ per element (hiding the music chip mid-song might be unwelcome): with the defaults ON, an element whose yielding misbehaves (the re-show question below) is one untick away.
+**Why.** The logic the owner already approved for charging — "a notice matters more than Apple's chip right now" — extended to the other elements the research found on his phone, and the owner settled the controls question twice (first: on by default, "like the other yielding stuff"; then: no toggles at all — the package is the package). If an element's yielding misbehaves on a phone (the re-show question below), the recourse is a behaviour fix or a new decision — not a hidden knob.
 
 **Builder calls.**
 
 1. The matchers mirror the research's verified ones exactly (name equality for timer/now playing; prefix+contains for hotspot) — the research proved these against real registrations on the phone.
 2. `OITIContentRulesNoticeAboutToPresent` generalises from "the newest charging registration" to "every tracked registration matching an active yield type": matches are collected strongly under `@synchronized`, removed from the table, then dropped one by one with the type named in the level-1 `dropForGood` line.
-3. The toggles are **live** (read into globals by `preferencesChanged`; the matchers read the globals at evaluation) — no respring, unlike the master switch, which gates hook installation. Apple Mode forces all three off (same reasoning as `islandQueuingEnabled`: these customise Apple's elements).
-4. Tellus: three toggles in the Insula Queuing System section + Reset-This-Page entries. Three toggles over a multi-select controller: simpler, matches the existing row pattern; revisitable if the list grows.
-5. Way back: untick the toggles (or Apple Mode / master switch off) and only rule 1's behaviour remains; the code change is additive (matchers + a generalised loop + three globals).
-6. **Builder call superseded once (owner, 25 Dec, after the first build):** the three toggles ship default ON, not opt-in -- "included in 'Use the Queuing System' like the other yielding stuff". The toggles stay as per-element opt-outs (removing them entirely was not asked for and would take the music-chip escape hatch away).
+3. The yields are evaluated when a notice presents (trigger (a)); the only gate is the master switch (hook installation — toggling it needs a respring, as before). There are no per-element settings, so nothing needs keeping in sync live.
+4. Tellus: no new controls — the queuing section's footer documents the package ("Apple's charging, timer, now-playing and hotspot elements yield to Insula notices"). The briefly-lived prefs keys from the intermediate builds are ignored if present.
+5. Way back: the master switch off (or Apple Mode) and Apple's elements behave stock; the code change is additive (matchers + a generalised loop).
+6. **Two supersessions recorded (owner, 25 Dec):** first the per-element toggles ship default ON ("included in 'Use the Queuing System' like how the other yielding stuff is"), then the toggles are removed entirely ("Since the three new things are included and always on when the 'Use Queuing System' toggle is on, we should get rid of the other three new toggles"). The final shape is the unconditional package above; if an element's yielding misbehaves (the re-show question below), the recourse is a behaviour fix or a new decision — not a hidden knob.
 
 **Device-check questions — the phone decides these:**
 

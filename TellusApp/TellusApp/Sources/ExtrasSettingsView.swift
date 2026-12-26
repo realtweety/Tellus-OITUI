@@ -23,22 +23,16 @@ struct ExtrasSettingsView: View {
                 } label: {
                     Label("Music App", systemImage: "music.note")
                 }
-                Toggle("Timer Yields to Notices", isOn: yieldTimerBinding)
-                Toggle("Now Playing Yields to Notices", isOn: yieldNowPlayingBinding)
-                Toggle("Hotspot Yields to Notices", isOn: yieldHotspotBinding)
             } header: {
                 Text("Insula Queuing System")
             } footer: {
-                Text("An opinionated queuing system for Apple's Dynamic Island events and Insula's Dynamic Island events. Turning this on or off needs a respring. The yield switches need Insula 0.5.0 or later, are on by default and take effect immediately: when an Insula notice comes up, the chosen Apple element is cleared from the Island for it -- the charging element already does this. Untick any element you would rather keep.")
+                Text("An opinionated queuing system for Apple's Dynamic Island events and Insula's Dynamic Island events. Turning this on or off needs a respring. With it on, Apple's charging, timer, now-playing and hotspot elements yield to Insula notices (Insula 0.5.0 or later): when a notice comes up, those elements are cleared from the Island for it.")
             }
 
             ResetThisPageSection(preferences: preferences, spec: [
                 ("islandQueuingEnabled", false),      // Root.plist default; the toggle's footer says a respring applies it
                 ("ExtrasDoubleTapOpensTellus", nil),  // no plist default: removing is off, the code's default
                 ("IslandMusicAppBundleID", nil),      // no plist default: removing is None (the picker's empty choice)
-                ("islandYieldTimerEnabled", true),       // rule pair 1: on by default -- removing is on, the code's default
-                ("islandYieldNowPlayingEnabled", true),  // rule pair 1
-                ("islandYieldHotspotEnabled", true),     // rule pair 1
             ])
         }
         .navigationTitle("Extras")
@@ -60,31 +54,6 @@ struct ExtrasSettingsView: View {
         Binding(
             get: { preferences.bool(forKey: "islandQueuingEnabled", default: false) },
             set: { _ = preferences.write(["islandQueuingEnabled": NSNumber(value: $0)]) }
-        )
-    }
-
-    // Rule pair 1 (DESIGN-Rule-Pairs.md): which Apple elements yield to Insula notices. On by default -- the
-    // owner's 25 Dec call: part of the queuing system's package, like the charging yield (which has no toggle);
-    // the switches here are per-element opt-outs. Live settings: the rules read them at evaluation, so no
-    // respring is needed (unlike the queuing master switch).
-    private var yieldTimerBinding: Binding<Bool> {
-        Binding(
-            get: { preferences.bool(forKey: "islandYieldTimerEnabled", default: true) },
-            set: { _ = preferences.write(["islandYieldTimerEnabled": NSNumber(value: $0)]) }
-        )
-    }
-
-    private var yieldNowPlayingBinding: Binding<Bool> {
-        Binding(
-            get: { preferences.bool(forKey: "islandYieldNowPlayingEnabled", default: true) },
-            set: { _ = preferences.write(["islandYieldNowPlayingEnabled": NSNumber(value: $0)]) }
-        )
-    }
-
-    private var yieldHotspotBinding: Binding<Bool> {
-        Binding(
-            get: { preferences.bool(forKey: "islandYieldHotspotEnabled", default: true) },
-            set: { _ = preferences.write(["islandYieldHotspotEnabled": NSNumber(value: $0)]) }
         )
     }
 }

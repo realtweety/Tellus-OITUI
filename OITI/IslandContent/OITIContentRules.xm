@@ -63,9 +63,10 @@ static BOOL OITIContentRulesIsAirPods(NSDictionary *info)
     return [info[@"client"] isEqualToString:@"com.apple.BluetoothUIService"];
 }
 
-// Rule pair 1 (DESIGN-Rule-Pairs.md): the yield matchers, mirroring the research's verified matchers
-// (OITIContentAutoMatches -- proved against real registrations on the phone): identifier matching, never
-// class names (the standing rule). Each type's matcher runs only when its Tellus toggle is on.
+// The yield matchers, mirroring the research's verified matchers (OITIContentAutoMatches -- proved against
+// real registrations on the phone): identifier matching, never class names (the standing rule). The owner's
+// 25 Dec decision: the yields are part of the queuing system's package -- always on under the master switch,
+// charging-style, with no per-element toggles.
 static BOOL OITIContentRulesIsTimer(NSDictionary *info)
 {
     return [info[@"identifier"] isEqualToString:@"systemApertureElementIdentifierTimer"];
@@ -82,15 +83,15 @@ static BOOL OITIContentRulesIsHotspot(NSDictionary *info)
     return [identifier hasPrefix:@"SBSystemApertureStatusBarPillElement"] && [identifier containsString:@"tethering"];
 }
 
-// The yield type an info dict matches, or nil: charging first (rule 1's always-on type), then the opted-in
-// types in the Tellus order. The toggles are live globals (preferencesChanged reads them), so the owner's
-// latest choice decides every evaluation without a respring.
+// The yield type an info dict matches, or nil: charging first (rule 1's always-on type), then the package
+// types the owner made unconditional (DESIGN-Rule-Pairs.md, pair 1 -- "included and always on when the
+// 'Use Queuing System' toggle is on").
 static NSString *OITIContentRulesYieldType(NSDictionary *info)
 {
     if (OITIContentRulesIsCharging(info)) return @"charging";
-    if (islandYieldTimerEnabled && OITIContentRulesIsTimer(info)) return @"timer";
-    if (islandYieldNowPlayingEnabled && OITIContentRulesIsNowPlaying(info)) return @"nowplaying";
-    if (islandYieldHotspotEnabled && OITIContentRulesIsHotspot(info)) return @"hotspot";
+    if (OITIContentRulesIsTimer(info)) return @"timer";
+    if (OITIContentRulesIsNowPlaying(info)) return @"nowplaying";
+    if (OITIContentRulesIsHotspot(info)) return @"hotspot";
     return nil;
 }
 

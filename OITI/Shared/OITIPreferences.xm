@@ -117,14 +117,6 @@ void preferencesChanged(void) {
     islandNotificationsEnabled = [sOITIPreferences boolForKey:@"islandNotificationsEnabled" default:NO];
     islandNotificationsHideBanner = [sOITIPreferences boolForKey:@"islandNotificationsHideBanner" default:NO];
     islandQueuingEnabled = [sOITIPreferences boolForKey:@"islandQueuingEnabled" default:NO];
-    // Rule pair 1 (DESIGN-Rule-Pairs.md): which Apple elements yield to Insula notices, on top of the always-on
-    // charging rule. Default ON -- the owner's 25 Dec call: the yields are part of the queuing system's package,
-    // "like the other yielding stuff" (charging has no toggle; these behave the same way unless unticked). Live
-    // toggles: the matchers read these at evaluation, so no respring is needed (unlike the master switch above,
-    // which gates hook installation).
-    islandYieldTimerEnabled = [sOITIPreferences boolForKey:@"islandYieldTimerEnabled" default:YES];
-    islandYieldNowPlayingEnabled = [sOITIPreferences boolForKey:@"islandYieldNowPlayingEnabled" default:YES];
-    islandYieldHotspotEnabled = [sOITIPreferences boolForKey:@"islandYieldHotspotEnabled" default:YES];
     // Phase 4: the music app the user chose for the AirPods prompt. A stored choice, not a customisation
     // toggle, so Apple Mode does not clear it -- Rule 2 is gated by islandQueuingEnabled (forced off in Apple
     // Mode), so the prompt stays off there while the choice is preserved for when it is turned back on.
@@ -178,9 +170,6 @@ void preferencesChanged(void) {
         sIslandNotificationTapDismisses = NO;   // it only acts on Island notices, which Apple Mode removes; off for consistency
         islandStartupHelloEnabled = NO;
         islandQueuingEnabled = NO;   // the drop rules are a customization of Apple's Island elements, so Apple Mode turns them off
-        islandYieldTimerEnabled = NO;         // rule pair 1: same reasoning -- these customise Apple's elements
-        islandYieldNowPlayingEnabled = NO;
-        islandYieldHotspotEnabled = NO;
         sDownloadProgressEnabled = NO;
         sDownloadAppStoreEnabled = NO;
         sDownloadBrowserEnabled = NO;
