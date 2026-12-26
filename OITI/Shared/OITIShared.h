@@ -116,6 +116,7 @@ extern BOOL islandQuietHoursEnabled;          // rule pair 3 (DESIGN-Rule-Pairs.
 extern NSInteger islandQuietHoursStartMinutes;   // rule pair 3: window start, minutes since midnight, 0-1439
 extern NSInteger islandQuietHoursEndMinutes;     // rule pair 3: window end, minutes since midnight, 0-1439
 extern NSString *islandStartupHelloVariant;   // 0.5.0 feature 4 (DESIGN-Startup-Variants.md): the Hello's animation -- classic/pulse/wave/bloom; classic by default, validated in preferencesChanged
+extern BOOL islandEventFlourishesEnabled;     // 0.5.0 feature 5 (DESIGN-Event-Flourishes.md): the quiet one-shot celebration pulses; off by default, off in Apple Mode
 extern NSString *islandMusicAppBundleID;   // phase 4: the music app the user chose for the AirPods prompt (IslandMusicAppBundleID); empty = none chosen
 
 // The MobileGestalt cache location and keys (defined in Shared/OITIState.xm). The startup self-check (Safety/) and

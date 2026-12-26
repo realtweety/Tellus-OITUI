@@ -61,6 +61,7 @@ BOOL islandQuietHoursEnabled;             // rule pair 3 (DESIGN-Rule-Pairs.md):
 NSInteger islandQuietHoursStartMinutes;   // rule pair 3: window start (minutes since midnight)
 NSInteger islandQuietHoursEndMinutes;     // rule pair 3: window end (minutes since midnight)
 NSString *islandStartupHelloVariant = @"classic";   // 0.5.0 feature 4 (DESIGN-Startup-Variants.md): the Hello's animation variant
+BOOL islandEventFlourishesEnabled;             // 0.5.0 feature 5 (DESIGN-Event-Flourishes.md): the celebration pulses (default NO); forced off by Apple Mode
 NSString *islandMusicAppBundleID;      // phase 4: the music app the user chose for the AirPods prompt (key IslandMusicAppBundleID); empty = none chosen
 CGFloat sIslandNoticeDuration = 4.0;   // seconds, key IslandNotificationsDuration, clamped 1 - 15
 

@@ -457,6 +457,17 @@ BOOL OITIPresentNoticeElement(NSDictionary<NSString *, NSString *> *info, NSStri
             });
         }
 
+        if (airpodPrompt && islandEventFlourishesEnabled) {
+            // The flourish (DESIGN-Event-Flourishes.md): the prompt's icon slot pulses once, after the element
+            // is up -- the same single-shot register as the download's Done badge. The prompt's icon lives in
+            // the leading slot (the approved design keeps it), so the slot's layer is the pulse target.
+            UIView *iconSlot = leadingView;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (![sIslandNoticeItems containsObject:item]) return;
+                OITIPlayFlourishPulse(iconSlot.layer, 1.12, @"prompt icon", @"ELEMENT");
+            });
+        }
+
         if ([sLog isLoggingAtLevel:1]) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.9 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 if (![sIslandNoticeItems containsObject:item]) return;

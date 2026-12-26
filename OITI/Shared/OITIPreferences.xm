@@ -140,6 +140,9 @@ void preferencesChanged(void) {
     NSArray<NSString *> *knownVariants = @[ @"classic", @"pulse", @"wave", @"bloom" ];
     if (![knownVariants containsObject:helloVariant]) helloVariant = @"classic";
     islandStartupHelloVariant = helloVariant;
+    // 0.5.0 feature 5 (DESIGN-Event-Flourishes.md): the quiet celebration pulses. Off by default (the
+    // standing rule); Apple Mode forces it off -- a customisation of the Island's moments.
+    islandEventFlourishesEnabled = [sOITIPreferences boolForKey:@"IslandEventFlourishesEnabled" default:NO];
     // Phase 4: the music app the user chose for the AirPods prompt. A stored choice, not a customisation
     // toggle, so Apple Mode does not clear it -- Rule 2 is gated by islandQueuingEnabled (forced off in Apple
     // Mode), so the prompt stays off there while the choice is preserved for when it is turned back on.
@@ -194,6 +197,7 @@ void preferencesChanged(void) {
         islandStartupHelloEnabled = NO;
         islandQueuingEnabled = NO;   // the drop rules are a customization of Apple's Island elements, so Apple Mode turns them off
         islandQuietHoursEnabled = NO;         // rule pair 3: same reasoning -- the gate is a customization, and Apple Mode's Island is stock
+        islandEventFlourishesEnabled = NO;    // 0.5.0 feature 5: same reasoning -- the celebrations are a customisation
         sDownloadProgressEnabled = NO;
         sDownloadAppStoreEnabled = NO;
         sDownloadBrowserEnabled = NO;

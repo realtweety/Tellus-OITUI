@@ -565,6 +565,10 @@ static void OITIDownloadSetDetailedCheck(UILabel *trailing, BOOL show) {
         [trailing addSubview:badge];
         trailing.textColor = [UIColor clearColor];
         [badge playAnimated:!UIAccessibilityIsReduceMotionEnabled()];
+        // The flourish (DESIGN-Event-Flourishes.md): the download finishing is the celebration moment --
+        // one soft glow pulse on the badge when the owner turned event flourishes on. Reduce Motion is
+        // checked inside the pulse helper, so the setting alone gates this call.
+        if (islandEventFlourishesEnabled) OITIPlayFlourishPulse(badge.layer, 1.22, @"done badge", @"DOWNLOAD");
         [sLog logLevel:1 tag:@"DOWNLOAD" format:@"Detailed look: completion check shown in the trailing slot (label %@)", NSStringFromCGRect(trailing.frame)];
     } else if (badge) {
         trailing.textColor = badge.restoreColor ?: [UIColor whiteColor];

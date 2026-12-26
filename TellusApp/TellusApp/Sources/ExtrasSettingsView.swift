@@ -34,10 +34,11 @@ struct ExtrasSettingsView: View {
                     DatePicker("From", selection: quietHoursStartBinding, displayedComponents: .hourAndMinute)
                     DatePicker("To", selection: quietHoursEndBinding, displayedComponents: .hourAndMinute)
                 }
+                Toggle("Event Flourishes", isOn: flourishesBinding)
             } header: {
                 Text("Insula Queuing System")
             } footer: {
-                Text("An opinionated queuing system for Apple's Dynamic Island events and Insula's Dynamic Island events. Turning this on or off needs a respring. With it on, Apple's charging, timer, now-playing and hotspot elements yield to Insula notices (Insula 0.5.0 or later): when a notice comes up, those elements are cleared from the Island for it. Apps chosen under Suppressed Apps keep their notifications off the Island (Insula 0.5.0 or later). Quiet Hours (Insula 0.5.0 or later): a window during which Insula's content yields the Island -- notices are dropped, download content returns when the window ends, and the startup Hello is skipped.")
+                Text("An opinionated queuing system for Apple's Dynamic Island events and Insula's Dynamic Island events. Turning this on or off needs a respring. With it on, Apple's charging, timer, now-playing and hotspot elements yield to Insula notices (Insula 0.5.0 or later): when a notice comes up, those elements are cleared from the Island for it. Apps chosen under Suppressed Apps keep their notifications off the Island (Insula 0.5.0 or later). Quiet Hours (Insula 0.5.0 or later): a window during which Insula's content yields the Island -- notices are dropped, download content returns when the window ends, and the startup Hello is skipped. Event Flourishes (Insula 0.5.0 or later): small one-time pulses on Insula's celebration moments -- a download finishing, the AirPods prompt -- quiet by design; Reduce Motion turns them off.")
             }
 
             ResetThisPageSection(preferences: preferences, spec: [
@@ -48,6 +49,7 @@ struct ExtrasSettingsView: View {
                 ("IslandQuietHoursEnabled", false),     // rule pair 3
                 ("IslandQuietHoursStartMinutes", 1380), // rule pair 3: 23:00 -- the code's default window
                 ("IslandQuietHoursEndMinutes", 420),    // rule pair 3: 07:00
+                ("IslandEventFlourishesEnabled", false), // 0.5.0 feature 5
             ])
         }
         .navigationTitle("Extras")
@@ -83,6 +85,15 @@ struct ExtrasSettingsView: View {
     // it is switched on.
     private var quietHoursOn: Bool {
         preferences.bool(forKey: "IslandQuietHoursEnabled", default: false)
+    }
+
+    // 0.5.0 feature 5 (DESIGN-Event-Flourishes.md): the quiet celebration pulses. Live -- the moments read
+    // the setting when they occur.
+    private var flourishesBinding: Binding<Bool> {
+        Binding(
+            get: { preferences.bool(forKey: "IslandEventFlourishesEnabled", default: false) },
+            set: { _ = preferences.write(["IslandEventFlourishesEnabled": NSNumber(value: $0)]) }
+        )
     }
 
     private var quietHoursBinding: Binding<Bool> {

@@ -48,6 +48,11 @@ static const CGFloat kOITIMinimalHeight = 56.0;          // height it asks for
 - (void)playAnimated:(BOOL)animated;
 @end
 
+// The flourish primitive (0.5.0 feature 5, DESIGN-Event-Flourishes.md): one soft scale+glow pulse on a layer --
+// single shot, no loop, no sound. Reduce Motion turns it off, and the log says so (a device check can then see
+// the gate worked). what/tag only feed the log line; both current callers are in the tracker and the presenter.
+void OITIPlayFlourishPulse(CALayer *layer, CGFloat peakScale, NSString *what, NSString *tag);
+
 // The list the Minimal pill grows into when it is tapped while several downloads run
 // (DESIGN-Simultaneous-Downloads.md): one row per download -- app · file, its own percentage and detail line --
 // under a header with the aggregate percentage and a chevron. Pure presentation: the tracker feeds it row

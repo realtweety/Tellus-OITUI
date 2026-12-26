@@ -243,6 +243,35 @@ static const CGFloat kOITIMinimalBarHeight = 7.0;
 
 // The completion badge of the Detailed look: a green circle that pops in with a white check drawn inside it (stroke animation),
 // like the Minimal look's check but small enough for the trailing slot. With Reduce Motion on it appears at once.
+// The flourish primitive (0.5.0 feature 5, DESIGN-Event-Flourishes.md): one soft scale+glow pulse on a layer --
+// single shot, no loop, no sound. The glow is a shadow whose opacity animates 0 -> peak -> 0 while the model
+// state keeps shadowOpacity at 0, so the layer rests exactly as it did (no restore pass needed). Reduce Motion
+// skips the pulse and says so in the log, so a device check can see the gate worked on such a phone.
+void OITIPlayFlourishPulse(CALayer *layer, CGFloat peakScale, NSString *what, NSString *tag) {
+    if (!layer) return;
+    if (UIAccessibilityIsReduceMotionEnabled()) {
+        [sLog logLevel:1 tag:tag.length ? tag : @"ELEMENT" format:@"flourish skipped (Reduce Motion): %@", what];
+        return;
+    }
+    CAKeyframeAnimation *pulse = [CAKeyframeAnimation animationWithKeyPath:@"transform"];
+    pulse.values = @[ [NSValue valueWithCATransform3D:CATransform3DMakeScale(1.0, 1.0, 1.0)],
+                      [NSValue valueWithCATransform3D:CATransform3DMakeScale(peakScale, peakScale, 1.0)],
+                      [NSValue valueWithCATransform3D:CATransform3DMakeScale(1.0, 1.0, 1.0)] ];
+    pulse.keyTimes = @[ @(0.0), @(0.45), @(1.0) ];
+    pulse.duration = 0.5;
+    pulse.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    [layer addAnimation:pulse forKey:@"flourishPulse"];
+    layer.shadowColor = [UIColor colorWithWhite:1.0 alpha:1.0].CGColor;
+    layer.shadowRadius = 6.0;
+    layer.shadowOffset = CGSizeZero;
+    CAKeyframeAnimation *glow = [CAKeyframeAnimation animationWithKeyPath:@"shadowOpacity"];
+    glow.values = @[ @(0.0), @(0.55), @(0.0) ];
+    glow.keyTimes = @[ @(0.0), @(0.45), @(1.0) ];
+    glow.duration = 0.5;
+    [layer addAnimation:glow forKey:@"flourishGlow"];
+    [sLog logLevel:1 tag:tag.length ? tag : @"ELEMENT" format:@"flourish: %@", what];
+}
+
 @implementation OITICheckBadgeView {
     CAShapeLayer *_check;
 }
