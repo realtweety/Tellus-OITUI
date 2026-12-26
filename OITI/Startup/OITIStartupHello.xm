@@ -125,7 +125,7 @@ static CAShapeLayer *OITIRingAtCenter(CGFloat diameter, CGFloat lineWidth, CGFlo
     CAShapeLayer *_pulseRing1, *_pulseRing2; // pulse: the rings it emits on each breath
     CAGradientLayer *_waveBand;             // wave: the luminous sweeping band (bright core + soft halo)
     CAGradientLayer *_waveShimmer;          // wave: the thinner, faster trailing shimmer
-    CAShapeLayer *_bloomCenter;             // bloom: the flaring centre
+    CALayer *_bloomCenter;                  // bloom: the flaring centre (a cornerRadius circle, not a shape)
     CAShapeLayer *_bloomRing1, *_bloomRing2, *_bloomRing3; // bloom: the expanding rings
     BOOL _finished;
     BOOL _started;
