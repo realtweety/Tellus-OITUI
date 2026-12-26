@@ -58,6 +58,12 @@ struct TellusApp: App {
                             Label("Extras", systemImage: "sparkles")
                         }
                         .listRowInsets(miscCardInsets)
+                        NavigationLink {
+                            BackupSettingsView()
+                        } label: {
+                            Label("Backup & Restore", systemImage: "arrow.up.arrow.down.circle")
+                        }
+                        .listRowInsets(miscCardInsets)
                     }
 
                     Section {
