@@ -19,7 +19,11 @@
 // Animation, no assets and no player. The card chrome matches the video view (black, continuous 24 pt corners,
 // the familiar 260x146 frame) so swapping the variant never changes the card's shape.
 @interface OITIStartupAnimationView : UIView
-@property (nonatomic, copy, nullable) void (^finishHandler)(void);   // called exactly once when the animation is over
+// No nullability annotation here on purpose: this header has none, and -Wnullability-completeness (-Werror in
+// the CI build) then demands every pointer in it be annotated -- the first build of this feature proved it the
+// hard way (the same lesson as OITIIslandNotifications.h). The handler is optional at runtime (the view checks
+// it before calling), which is all the code needs.
+@property (nonatomic, copy) void (^finishHandler)(void);   // called exactly once when the animation is over
 @property (nonatomic, readonly) NSTimeInterval animationDuration;
 - (instancetype)initWithVariant:(NSString *)variant;
 - (void)startAnimation;
