@@ -63,24 +63,35 @@ static BOOL OITIContentRulesIsAirPods(NSDictionary *info)
     return [info[@"client"] isEqualToString:@"com.apple.BluetoothUIService"];
 }
 
-// The newest live tracked registration the matcher accepts, or nil. Called under @synchronized. The key
-// enumerator yields only the assertions that are still alive (the table's keys are weak), so a released
-// registration is never returned.
-static id OITIContentRulesFindNewestMatching(BOOL (^matcher)(NSDictionary *info))
+// Rule pair 1 (DESIGN-Rule-Pairs.md): the yield matchers, mirroring the research's verified matchers
+// (OITIContentAutoMatches -- proved against real registrations on the phone): identifier matching, never
+// class names (the standing rule). Each type's matcher runs only when its Tellus toggle is on.
+static BOOL OITIContentRulesIsTimer(NSDictionary *info)
 {
-    id target = nil;
-    CFAbsoluteTime targetTime = 0;
-    NSEnumerator *keys = [sOITITrackedRegistrations keyEnumerator];
-    id assertion;
-    while ((assertion = [keys nextObject]) != nil) {
-        NSDictionary *info = [sOITITrackedRegistrations objectForKey:assertion];
-        CFAbsoluteTime time = [info[@"time"] doubleValue];
-        if (matcher(info) && time >= targetTime) {
-            target = assertion;
-            targetTime = time;
-        }
-    }
-    return target;
+    return [info[@"identifier"] isEqualToString:@"systemApertureElementIdentifierTimer"];
+}
+
+static BOOL OITIContentRulesIsNowPlaying(NSDictionary *info)
+{
+    return [info[@"identifier"] isEqualToString:@"systemApertureElementIdentifierNowPlaying"];
+}
+
+static BOOL OITIContentRulesIsHotspot(NSDictionary *info)
+{
+    NSString *identifier = info[@"identifier"];
+    return [identifier hasPrefix:@"SBSystemApertureStatusBarPillElement"] && [identifier containsString:@"tethering"];
+}
+
+// The yield type an info dict matches, or nil: charging first (rule 1's always-on type), then the opted-in
+// types in the Tellus order. The toggles are live globals (preferencesChanged reads them), so the owner's
+// latest choice decides every evaluation without a respring.
+static NSString *OITIContentRulesYieldType(NSDictionary *info)
+{
+    if (OITIContentRulesIsCharging(info)) return @"charging";
+    if (islandYieldTimerEnabled && OITIContentRulesIsTimer(info)) return @"timer";
+    if (islandYieldNowPlayingEnabled && OITIContentRulesIsNowPlaying(info)) return @"nowplaying";
+    if (islandYieldHotspotEnabled && OITIContentRulesIsHotspot(info)) return @"hotspot";
+    return nil;
 }
 
 // ---- dropForGood: end one registration cleanly (the round-2 invalidate) --------------------------------
@@ -224,23 +235,30 @@ void OITIContentRulesNoticeAboutToPresent(void)
     if (!islandQueuingEnabled) return;   // the setting is the master switch (off by default, off in Apple Mode)
     if (sSafeModeActive) return;         // belt and braces; safe mode installs no hooks, so this is inert anyway
 
-    // Rule 1 (charging): an Insula notification is coming up, so cancel a registered charging element for good.
-    // Because this runs on every notification, the owner's replug decision falls out: a later charging
-    // registration is cancelled again only when another Insula notice comes up; with no notice up, Apple's
-    // charging indicator shows normally (DESIGN-Island-Content.md section 6, Rule 1).
-    id target;
+    // Rule 1 generalised (rule pair 1, DESIGN-Rule-Pairs.md): an Insula notification is coming up, so every
+    // tracked registration whose element the owner let yield to notices ends for good. Charging always yields
+    // (rule 1's behaviour, unchanged -- it now runs through this path); the timer, now-playing and hotspot
+    // elements yield when their Tellus toggle is on (all off by default, so a default install behaves exactly
+    // as rule 1 always did). Because this runs on every notification, the owner's replug decision falls out:
+    // a later charging registration is cancelled again only when another Insula notice comes up; with no
+    // notice up, Apple's elements show normally (DESIGN-Island-Content.md section 6, Rule 1).
+    NSMutableArray *targets = [NSMutableArray array];      // strong for the brief window the drops need (the table holds them weakly)
+    NSMutableArray<NSString *> *targetTypes = [NSMutableArray array];
     @synchronized (sOITITrackedRegistrations) {
-        target = OITIContentRulesFindNewestMatching(^BOOL(NSDictionary *info) {
-            return OITIContentRulesIsCharging(info);
-        });
-        if (target) [sOITITrackedRegistrations removeObjectForKey:target];   // drop it from the table either way
+        NSEnumerator *keys = [sOITITrackedRegistrations keyEnumerator];
+        id assertion;
+        while ((assertion = [keys nextObject]) != nil) {
+            NSString *type = OITIContentRulesYieldType([sOITITrackedRegistrations objectForKey:assertion]);
+            if (!type) continue;
+            [targets addObject:assertion];
+            [targetTypes addObject:type];
+        }
+        for (id matched in [targets copy]) [sOITITrackedRegistrations removeObjectForKey:matched];   // out of the table either way
     }
-    if (!target) return;   // no charging registration to cancel (nothing is charging, or it is already gone)
+    for (NSUInteger i = 0; i < targets.count; i++) {
+        OITIContentRulesDropForGood(targets[i], targetTypes[i]);
+    }
 
-    id assertion = target;   // strong for the brief window the drop needs (the table holds it weakly)
-    OITIContentRulesDropForGood(assertion, @"charging");
-
-    // Rule 2 (AirPods) is inert until phase 4: its trigger (the AirPods registration plus a configured
-    // connection prompt) is not wired in phase 3, and per the owner's decision Apple's AirPods indicator is
-    // NOT suppressed when no prompt is configured. The matcher OITIContentRulesIsAirPods above is ready for it.
+    // Rule 2 (AirPods) has its own trigger type ("an Apple element registered"), wired in
+    // OITIContentRulesNoteRegistration -- it is not evaluated here.
 }
