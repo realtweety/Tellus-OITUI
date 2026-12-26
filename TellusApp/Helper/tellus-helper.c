@@ -57,13 +57,16 @@
 #define SIGNATURE_BYTES 64u
 
 // The Ed25519 public keys (32 bytes, as 64 lowercase hex characters) whose signatures the helper accepts. A signature
-// from either one is enough. KEY_1 is the primary release key and KEY_2 the backup key (kept offline). The private keys are
-// never in this repository. Tests override these at compile time with their own keys; the shipped build uses the defaults.
+// from either one is enough. KEY_1 is the primary release key; KEY_2 is the previous primary key, kept so releases
+// signed before 0.5.0 still verify. The private keys are never in this repository: the original primary key's private
+// half was lost with the SSD wipe of 2026-12-26, so KEY_1 is a freshly generated key (its private half lives at
+// ~/oitui-signing/oitui-release-primary.key on the owner's machine -- back it up). Tests override these at compile
+// time with their own keys; the shipped build uses the defaults.
 #ifndef TELLUS_TRUSTED_KEY_1
-#define TELLUS_TRUSTED_KEY_1 "ee5637ae091ca8d079f8385a7b74186f80045bc0ed01aa254c95157a929442f9"
+#define TELLUS_TRUSTED_KEY_1 "c482ecdb1add781e9b37af44069324592f45e783d8c3b494997cffe5a1ebca09"
 #endif
 #ifndef TELLUS_TRUSTED_KEY_2
-#define TELLUS_TRUSTED_KEY_2 "7f6176d77eb31a9b56916e3507895e8cd6f094c8bca0a1c51fc89293f604afab"
+#define TELLUS_TRUSTED_KEY_2 "ee5637ae091ca8d079f8385a7b74186f80045bc0ed01aa254c95157a929442f9"
 #endif
 
 #define MANIFEST_FILE_NAME "SHA256SUMS"

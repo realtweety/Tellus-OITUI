@@ -128,33 +128,25 @@ private enum BackupExporter {
     }
 }
 
-private struct BackupDocument: FileDocument {
-    var data: Data
-    init(data: Data) { self.data = data }
-    static var readableContentTypes: [UTType] { [.json] }
-    init(configuration: ReadConfiguration) throws {
-        guard let contents = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
-        data = contents
-    }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
-    }
-}
-
 // MARK: - The page
 
 struct BackupSettingsView: View {
     @State private var statusText = ""
-    @State private var showExporter = false
     @State private var showImporter = false
-    @State private var exportData = Data()
+    @State private var exportFileURL: URL?
 
     var body: some View {
         Form {
             Section {
-                Button("Export Settings…") {
-                    exportData = BackupExporter.makeData() ?? Data()
-                    showExporter = true
+                if let url = exportFileURL {
+                    // The share sheet hands the file to the system's share extensions (Save to Files,
+                    // AirDrop, Mail, ...), each handling its own save permissions -- the fileExporter's
+                    // save panel is what hit the "no permission in the folder tmp" wall the owner saw.
+                    ShareLink(item: url,
+                              preview: SharePreview("Export Settings…",
+                                                    image: Image(systemName: "square.and.arrow.up")))
+                } else {
+                    Button("Export Settings…") { exportFileURL = Self.prepareExportFile() }
                 }
                 Button("Import Settings…") {
                     showImporter = true
@@ -162,7 +154,7 @@ struct BackupSettingsView: View {
             } header: {
                 Text("Backup")
             } footer: {
-                Text("Export writes Insula's whole configuration as one JSON file (schema version 1). Import restores it: every known setting takes the file's value, missing keys take the code defaults, invalid values are reset and reported, and the file's schema version is checked. The two state keys (the Hello's cooldown timestamp, the migration marker) are preserved. Needs Insula 0.5.0 or later.")
+                Text("Export shares Insula's whole configuration as one JSON file -- insula-settings.json, schema version 1 -- save it to Files, AirDrop it, or send it wherever you like. Import restores it: every known setting takes the file's value, missing keys take the code defaults, invalid values are reset and reported, and the file's schema version is checked. The two state keys (the Hello's cooldown timestamp, the migration marker) are preserved. Needs Insula 0.5.0 or later.")
             }
 
             if !statusText.isEmpty {
@@ -174,15 +166,7 @@ struct BackupSettingsView: View {
         }
         .navigationTitle("Backup & Restore")
         .navigationBarTitleDisplayMode(.inline)
-        .fileExporter(isPresented: $showExporter,
-                      document: BackupDocument(data: exportData),
-                      contentType: .json,
-                      defaultFilename: "Insula-Settings-Backup.json") { result in
-            switch result {
-            case .success(let url): statusText = "Exported to \(url.lastPathComponent)."
-            case .failure(let error): statusText = "Export failed: \(error.localizedDescription)"
-            }
-        }
+        .onAppear { if exportFileURL == nil { exportFileURL = Self.prepareExportFile() } }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
             switch result {
             case .success(let url):
@@ -201,6 +185,23 @@ struct BackupSettingsView: View {
             case .failure(let error):
                 statusText = "Import failed: \(error.localizedDescription)"
             }
+        }
+    }
+
+    // MARK: - Export
+
+    // Write the export file -- named insula-settings.json, as the owner asked -- and return its URL for the
+    // share sheet. The share sheet (not the fileExporter's save panel) does the saving, so the app only ever
+    // writes its own temporary copy. @MainActor because BackupExporter.makeData() is.
+    @MainActor
+    static func prepareExportFile() -> URL? {
+        guard let data = BackupExporter.makeData() else { return nil }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("insula-settings.json")
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
         }
     }
 
