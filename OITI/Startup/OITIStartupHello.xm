@@ -248,22 +248,24 @@ static CAKeyframeAnimation *OITIOpacityKeys(NSArray<NSNumber *> *values, NSTimeI
     NSTimeInterval now = CACurrentMediaTime();
 
     if (_orb) {
-        // Pulse: a slow, deep breath -- swell and settle twice, the glow pulsing with it, a ring leaving on
-        // each swell. Eased throughout; everything fades to nothing by the end.
-        [_orb addAnimation:OITIScaleKeys(@[@0.45, @1.0, @0.84, @1.12, @0.8, @1.06, @0.86, @0.95, @0.4], duration, easeInOut) forKey:@"pulseScale"];
+        // Pulse: two slow, deep breaths -- the orb swells and settles twice, the glow rising with each
+        // swell, a ring leaving on each one. Two, not four: the project's register is restrained, and a
+        // decaying four-beat oscillation read busy. Six evenly-spread keyframes put the swells at ~0.68 s
+        // and ~2.04 s; the rings leave just after those and finish well inside the duration.
+        [_orb addAnimation:OITIScaleKeys(@[@0.4, @1.12, @0.8, @1.15, @0.85, @0.4], duration, easeInOut) forKey:@"pulseScale"];
         // The orb's own visibility breathes (opacity); its glow rides a separate shadowOpacity track so the
         // two can pulse independently -- one keyPath per animation, no fighting over the same property.
-        [_orb addAnimation:OITIOpacityKeys(@[@0.0, @1.0, @0.9, @1.0, @0.85, @1.0, @0.9, @1.0, @0.0], duration, easeInOut) forKey:@"pulseFade"];
-        CAKeyframeAnimation *glow = OITIOpacityKeys(@[@0.0, @0.85, @0.45, @0.9, @0.4, @0.85, @0.45, @0.8, @0.0], duration, easeInOut);
+        [_orb addAnimation:OITIOpacityKeys(@[@0.0, @1.0, @0.8, @1.0, @0.85, @0.0], duration, easeInOut) forKey:@"pulseFade"];
+        CAKeyframeAnimation *glow = OITIOpacityKeys(@[@0.0, @0.9, @0.5, @0.9, @0.5, @0.0], duration, easeInOut);
         glow.keyPath = @"shadowOpacity";
         [_orb addAnimation:glow forKey:@"pulseGlowShadow"];
-        // Two rings emitted on the swells (staggered), each expanding and fading.
-        for (NSArray *spec in @[ @[_pulseRing1, @(0.55)], @[_pulseRing2, @(1.55)] ]) {
+        // Two rings emitted on the two swells, each expanding and fading inside the duration.
+        for (NSArray *spec in @[ @[_pulseRing1, @(0.72)], @[_pulseRing2, @(2.08)] ]) {
             CAShapeLayer *ring = spec[0];
             NSTimeInterval begin = [spec[1] doubleValue];
-            CAKeyframeAnimation *grow = OITIScaleKeys(@[@0.5, @1.3, @2.3], 1.5, easeOut);
+            CAKeyframeAnimation *grow = OITIScaleKeys(@[@0.5, @1.3, @2.3], 1.2, easeOut);
             grow.beginTime = now + begin;
-            CAKeyframeAnimation *fade = OITIOpacityKeys(@[@0.0, @0.75, @0.0], 1.5, easeOut);
+            CAKeyframeAnimation *fade = OITIOpacityKeys(@[@0.0, @0.75, @0.0], 1.2, easeOut);
             fade.beginTime = now + begin;
             [ring addAnimation:grow forKey:@"ringGrow"];
             [ring addAnimation:fade forKey:@"ringFade"];
