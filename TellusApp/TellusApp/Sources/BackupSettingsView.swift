@@ -182,7 +182,12 @@ struct BackupSettingsView: View {
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
             switch result {
-            case .success(let url):
+            case .success(let urls):
+                // The importer's completion always carries an array (allowsMultipleSelection), single or not.
+                guard let url = urls.first else {
+                    statusText = "Import failed: no file was chosen."
+                    return
+                }
                 guard url.startAccessingSecurityScopedResource() else {
                     statusText = "Import failed: the file could not be opened."
                     return
