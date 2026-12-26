@@ -34,4 +34,11 @@ void OITIContentRulesNoticeAboutToPresent(void);
 // there and preserved for when it returns. Nil-safe (a notice without a bundle id is never suppressed).
 BOOL OITIContentRulesSuppressesNotification(NSString * _Nullable bundleID);
 
+// The content gate (rule pair 3, DESIGN-Rule-Pairs.md): YES while Insula's content is gated off -- today,
+// while the quiet-hours window is active. ONE shared query for every presentation path (the queue's three
+// enqueue methods, the download tracker, the Hello), so a future gate condition (the Focus state, if that
+// feature ever resumes) extends this one function instead of every caller. Main thread, like the rest of the
+// content policy.
+BOOL OITIContentGateIsActive(void);
+
 NS_ASSUME_NONNULL_END

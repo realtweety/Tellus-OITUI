@@ -47,6 +47,13 @@
 
 - (BOOL)enqueueNotificationWithInfo:(NSDictionary<NSString *, NSString *> *)info
 {
+    // Quiet hours (rule pair 3, DESIGN-Rule-Pairs.md): the gate is checked first -- quiet hours subsumes the
+    // suppression list (nothing presents at all). Dropped, not held: quiet hours does not filter inflow the
+    // way Focus does, so a hold would mean a stale flood when the window ends (the design doc's pair-3 table).
+    if (OITIContentGateIsActive()) {
+        [sLog logLevel:1 tag:@"RULES" format:@"notice held back: quiet hours active"];
+        return NO;
+    }
     // Rule pair 2 (DESIGN-Rule-Pairs.md): an app on the owner's suppression list keeps its notifications off
     // the Island. Checked before the rule table, so a suppressed notice never triggers the yields either;
     // returning NO is the queue's existing "not presented" contract -- OITIHandleBannerRequest then leaves
@@ -63,6 +70,10 @@
 
 - (BOOL)enqueueHelloWithInfo:(NSDictionary<NSString *, NSString *> *)info
 {
+    // Quiet hours (rule pair 3): the gate skips the Hello inside the window (skip, not hold -- the design
+    // doc's pair-3 table). The Hello's own launch checks the gate and logs the skip; this is the safety net
+    // for any other path.
+    if (OITIContentGateIsActive()) return NO;
     // Phase 2: a thin forward with the unchanged "startup-hello" reason, so the Hello's video card, its timeout
     // and its tap-to-Settings action are built exactly as they were when OITIStartupHello.xm called directly.
     return OITIPresentNoticeElement(info, @"startup-hello");
@@ -74,6 +85,11 @@
     // app's icon + name + "Open [app]?") and gives its tap the action that opens the chosen app. The YES/NO is
     // what the AirPods rule uses to decide whether Apple's indicator may be dropped: only when this went up.
     // The drop rules are deliberately NOT run here -- Rule 1 belongs to notices (see the header).
+    //
+    // Quiet hours (rule pair 3): inside the window the prompt is inert and Apple's indicator stays -- the 22
+    // Dec principle (a prompt that cannot be answered must not eat a system alert) applied to the gate: the
+    // AirPods rule reads this NO and leaves the indicator alone.
+    if (OITIContentGateIsActive()) return NO;
     return OITIPresentNoticeElement(info, @"airpod-prompt");
 }
 

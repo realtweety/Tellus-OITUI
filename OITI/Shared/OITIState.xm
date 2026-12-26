@@ -57,6 +57,9 @@ BOOL sIslandNotificationTapDismisses;   // OITI > Notifications > Dismiss When T
 BOOL islandStartupHelloEnabled;        // OITI > Startup Animation (default NO)
 BOOL islandQueuingEnabled;             // Insula > Insula Queuing System: the Island content drop rules (default NO); forced off by Apple Mode
 NSArray<NSString *> *sIslandSuppressedApps = @[];   // rule pair 2 (DESIGN-Rule-Pairs.md): the suppression list (default empty)
+BOOL islandQuietHoursEnabled;             // rule pair 3 (DESIGN-Rule-Pairs.md): the quiet-hours gate (default NO); forced off by Apple Mode
+NSInteger islandQuietHoursStartMinutes;   // rule pair 3: window start (minutes since midnight)
+NSInteger islandQuietHoursEndMinutes;     // rule pair 3: window end (minutes since midnight)
 NSString *islandMusicAppBundleID;      // phase 4: the music app the user chose for the AirPods prompt (key IslandMusicAppBundleID); empty = none chosen
 CGFloat sIslandNoticeDuration = 4.0;   // seconds, key IslandNotificationsDuration, clamped 1 - 15
 

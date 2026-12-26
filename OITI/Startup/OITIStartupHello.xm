@@ -10,6 +10,7 @@
 #import "Startup/OITIStartup.h"
 #import "IslandNotifications/OITIIslandNotifications.h"
 #import "IslandContent/OITIContentQueue.h"
+#import "IslandContent/OITIContentRules.h"
 
 static NSString * const kOITIStartupHelloLastPlayedKey = @"IslandStartupHelloLastPlayedAt";
 static NSString * const kOITIStartupHelloVideoPath = @"/var/jb/Library/Application Support/OITI/StartupHello.mp4";
@@ -118,6 +119,14 @@ void OITIRunStartupHello(void) {
         if (!islandEnabled) {
             sStartupHelloObservationWindowOpen = NO;
             [sLog logLevel:1 tag:@"HELLO" format:@"startup prototype skipped because the Dynamic Island is disabled"];
+            return;
+        }
+        // Quiet hours (rule pair 3, DESIGN-Rule-Pairs.md): the gate skips the Hello inside the window --
+        // skip, not hold: the startup moment has passed by the time the window ends, and a video card playing
+        // then would be stranger than a miss. The queue's enqueueHelloWithInfo: gate is the safety net.
+        if (OITIContentGateIsActive()) {
+            sStartupHelloObservationWindowOpen = NO;
+            [sLog logLevel:1 tag:@"HELLO" format:@"startup prototype skipped: quiet hours active"];
             return;
         }
         BOOL stateAvailable = NO;

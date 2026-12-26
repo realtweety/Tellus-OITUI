@@ -278,3 +278,22 @@ BOOL OITIContentRulesSuppressesNotification(NSString *bundleID)
     [sLog logLevel:1 tag:@"RULES" format:@"notice held back: %@ is on the suppression list", bundleID];
     return YES;
 }
+
+// The content gate (rule pair 3, DESIGN-Rule-Pairs.md): the quiet-hours window, in the device's local time
+// (the system calendar -- DST and timezone changes are the system's business). Window semantics, all
+// documented in the design doc: start <= end is [start, end); start > end spans midnight; start == end is an
+// empty window and the gate is off. The gate is part of the queuing package, so the master switch (and with
+// it Apple Mode) turns it off wholesale.
+BOOL OITIContentGateIsActive(void)
+{
+    if (!islandQueuingEnabled) return NO;
+    if (!islandQuietHoursEnabled) return NO;
+    NSInteger start = islandQuietHoursStartMinutes;
+    NSInteger end = islandQuietHoursEndMinutes;
+    if (start == end) return NO;   // an empty window: the gate is off
+    NSCalendar *calendar = [NSCalendar currentCalendar];
+    NSDateComponents *components = [calendar components:(NSCalendarUnitHour | NSCalendarUnitMinute) fromDate:[NSDate date]];
+    NSInteger now = components.hour * 60 + components.minute;
+    if (start <= end) return now >= start && now < end;
+    return now >= start || now < end;   // spans midnight
+}

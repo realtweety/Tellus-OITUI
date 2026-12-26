@@ -9,6 +9,7 @@
 #import "DownloadProgress/OITIDownloadProgress.h"
 #import "IslandNotifications/OITIIslandNotifications.h"
 #import "IslandContent/OITIContentQueue.h"
+#import "IslandContent/OITIContentRules.h"
 
 // The download settings (DownloadProgressEnabled and the keys below), written by the preferences reload (Shared/OITIPreferences.xm).
 BOOL sDownloadProgressEnabled;          // DownloadProgressEnabled (default NO)
@@ -688,11 +689,29 @@ static NSString *OITIDownloadMessageText(NSDictionary *snapshot) {
 
 // Presents, updates and ends the element for the current state. Called after every update and from the timer.
 void OITIDownloadsRefresh(void) {
+    static BOOL sQuietHoursGateLogged = NO;   // log the quiet-hours yield once per activation (rule pair 3)
     if (!sDownloadProgressEnabled) {
         [[OITIContentQueue sharedQueue] dequeueDownloadWithReason:@"feature-disabled"];
         OITIDownloadPillDismiss(@"feature-disabled");
         return;
     }
+    // Quiet hours (rule pair 3, DESIGN-Rule-Pairs.md): while the window is active, Insula's download content
+    // yields the Island -- the same shape as feature-disabled: remove what is up and present nothing. The
+    // removal reason is one of ours (OITIDownloadItemRemoved), so sDownloadCollapsed stays NO and a download
+    // still running comes back by itself when the window ends (the next tick presents it); a download that
+    // ended during the window took the ordinary ending flow.
+    if (OITIContentGateIsActive()) {
+        if (sDownloadItem || sDownloadPill) {
+            if (!sQuietHoursGateLogged) {
+                [sLog logTag:@"DOWNLOAD" format:@"quiet hours active: the download content yields the Island; it returns when the window ends"];
+                sQuietHoursGateLogged = YES;
+            }
+            [[OITIContentQueue sharedQueue] dequeueDownloadWithReason:@"quiet-hours"];
+            OITIDownloadPillDismiss(@"quiet-hours");
+        }
+        return;
+    }
+    sQuietHoursGateLogged = NO;   // the gate is inactive again: the next activation logs once more
     NSDictionary *snapshot = OITIDownloadSnapshot();
     if (!snapshot) return;   // OITIDownloadFinish handles the end
     sDownloadCompleteGeneration++;   // a pending "complete" removal no longer applies
@@ -774,7 +793,8 @@ void OITIDownloadsRefresh(void) {
 void OITIDownloadItemRemoved(NSDictionary *item, NSString *reason) {
     sDownloadItem = nil;
     NSArray<NSString *> *ours = @[@"download-limit", @"download-complete", @"download-cancelled", @"feature-disabled",
-                                  @"restyle", @"system-dismissed"];
+                                  @"restyle", @"system-dismissed",
+                                  @"quiet-hours"];   // rule pair 3: the window hid it -- a download still running comes back when the window ends
     if (![ours containsObject:reason]) {
         sDownloadCollapsed = YES;
         [sLog logTag:@"DOWNLOAD" format:@"progress element removed (%@): it stays away until the next download starts", reason];

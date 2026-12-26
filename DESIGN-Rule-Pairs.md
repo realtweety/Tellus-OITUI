@@ -54,6 +54,33 @@ The rule table (`OITI/IslandContent/OITIContentRules.xm`) is the machinery; pair
 
 **Way back.** Empty the list ⇒ stock Insula notification behaviour. The code change is additive (one check in the queue, one function in the rules, one global, one prefs read, the Tellus picker, the trigger).
 
-## Pair 3 — quiet hours, Focus-lite (stub — designed when its turn comes)
+## Pair 3 — quiet hours, the Focus-lite clock gate (designed in this pass; built after pair 2's device check)
 
-Shape sketch: a Tellus time window; inside it, Insula content holds exactly like the Focus gate would have (DESIGN-Focus-Aware-Rules.md section 5 — that design carries over, the trigger swapping from Focus state to local time; it needs no Control Center module, which is why it survives the Focus pause). Open questions: what happens to held content when the window ends (present vs drop), midnight-spanning windows, and the download element's interaction (it is persistent — hold or keep?).
+**The goal, in the owner's own Focus words (the decision this feature carries over):** *"all of our custom stuff that comes from Insula like Download progress, Hello Startup Anim, etc all stop and don't appear until Focus is turned off"* — with the Focus state swapped for a **clock window** set in Tellus. It needs no Control Center module, which is why it survives the Focus pause (DESIGN-Focus-Aware-Rules.md).
+
+**Shape.** A Tellus-set window (start/end, minutes-since-midnight). While the window is active, **Insula's content is gated off**; when it ends, Insula behaves normally again. The gate is a shared query — `OITIContentGateIsActive()` in the rules file (the home of content policy) — consulted by every Insula presentation path, so future features (event flourishes, easter eggs) gate through the same query instead of re-inventing it.
+
+| Insula content | During the window | Why |
+|---|---|---|
+| Notifications | **Dropped, not held** — the queue checks the gate before presenting; level-1 line `notice held back: quiet hours active` | Quiet hours does NOT filter inflow the way Focus does (every notification still arrives), so holding them would mean a stale flood at the window's end; dropping is the clean "stop". *This is the one place the Focus wording ("don't appear until turned off") is interpreted rather than copied — flagged for the owner's veto.* |
+| Download element | Hidden when the window starts; **re-presented when the window ends if a download still runs** | The element is persistent status, not an event: the download is still running, so its progress should return. Driven by the tracker's existing per-second tick (no new timer). |
+| Startup Hello | **Skipped** when the boot falls inside the window | The startup moment has passed by the time the window ends; a video card playing at 07:00 as a "flush" would be stranger than a miss. Logged. |
+| Music prompt (Rule 2) | Inert — Apple's indicator stays | The 22 Dec principle: a prompt that cannot be answered must not eat a system alert. |
+| Yield rules (pair 1) | Never fire | Nothing presents ⇒ nothing to yield for (the gate is checked before the rule table, like pair 2's suppression). |
+
+**Settings.** `IslandQuietHoursEnabled` (toggle, default off) + `IslandQuietHoursStartMinutes` / `IslandQuietHoursEndMinutes` (integers, 0–1439; **defaults 1380/420 = 23:00–07:00**, so the toggle is meaningful the moment it is switched on — a builder-decision revision of the original 0/0 sketch). Under the `islandQueuingEnabled` master switch like the rest of the pairs (Apple Mode forces the switch off ⇒ the gate is inert; the stored window is preserved). Tellus: a "Quiet Hours" toggle + start/end pickers in the Insula Queuing System section; the pickers write minutes; the footer says "Needs Insula 0.5.0 or later". Reset-This-Page removes all three keys.
+
+**Window semantics (builder decisions, documented):**
+- Local device time (the system calendar — DST and timezone changes are handled by the system).
+- `start <= end`: quiet inside `[start, end)`. `start > end`: spans midnight (`>= start || < end`).
+- `start == end`: an empty window — the gate is off (the owner who wants the Island off all day has `islandNotificationsEnabled`; an "all-day quiet" via equal times would be a confusing UI state).
+- The gate is evaluated at each presentation decision (live) — changing the window in Tellus takes effect at the next evaluation, no respring (the queue master switch still needs one, as before).
+- The gate is checked **before** pair 2's suppression check (quiet hours subsumes: nothing presents at all) — the order is documented in the queue so the two checks can't be confused.
+
+**Acceptance (device check — fully remote, like pair 2):**
+- Set the window remotely (`defaults write` + `notifyutil -p com.wilburt.oiti/PrefsChanged` — both on the phone) to include the current time ⇒ `/tmp/OITINotice.trigger` ⇒ expect `notice held back: quiet hours active` and no element; set the window to exclude the current time ⇒ trigger ⇒ expect the notice to present.
+- Download element: `/tmp/OITITestDownloads.trigger` inside the window ⇒ no element (and the tracker's log lines show the gate); window ends ⇒ the element returns while downloads run.
+- Hello: a respring inside the window ⇒ the log shows the Hello skipped (gate line), not played.
+- The Tellus pickers' look gets the owner's eyes; the mechanics are verified from the log.
+
+**Way back.** Toggle Quiet Hours off (or the master switch / Apple Mode) ⇒ stock Insula behaviour. The gate is additive (one query function, checks at the presentation paths, three prefs keys, the Tellus controls).

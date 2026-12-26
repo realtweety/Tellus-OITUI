@@ -112,6 +112,9 @@ extern BOOL sIslandNotificationStackEnabled;
 extern CGFloat sIslandNoticeDuration;
 extern BOOL islandQueuingEnabled;   // the "Insula Queuing System" drop rules (IslandContent/OITIContentRules.xm); off by default, off in Apple Mode
 extern NSArray<NSString *> *sIslandSuppressedApps;   // rule pair 2 (DESIGN-Rule-Pairs.md): bundle ids whose notifications stay off the Island; empty by default, live via preferencesChanged
+extern BOOL islandQuietHoursEnabled;          // rule pair 3 (DESIGN-Rule-Pairs.md): the quiet-hours window gates Insula's content off; off by default, off in Apple Mode
+extern NSInteger islandQuietHoursStartMinutes;   // rule pair 3: window start, minutes since midnight, 0-1439
+extern NSInteger islandQuietHoursEndMinutes;     // rule pair 3: window end, minutes since midnight, 0-1439
 extern NSString *islandMusicAppBundleID;   // phase 4: the music app the user chose for the AirPods prompt (IslandMusicAppBundleID); empty = none chosen
 
 // The MobileGestalt cache location and keys (defined in Shared/OITIState.xm). The startup self-check (Safety/) and

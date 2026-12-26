@@ -128,6 +128,12 @@ void preferencesChanged(void) {
         }
     }
     sIslandSuppressedApps = [suppressed copy];
+    // Rule pair 3 (DESIGN-Rule-Pairs.md): the quiet-hours window. Clamped to a valid minute of the day; equal
+    // start and end is an empty window (the gate is off). The defaults (23:00-07:00) make the toggle
+    // meaningful the moment it is switched on.
+    islandQuietHoursEnabled = [sOITIPreferences boolForKey:@"IslandQuietHoursEnabled" default:NO];
+    islandQuietHoursStartMinutes = MAX(0, MIN(1439, [sOITIPreferences integerForKey:@"IslandQuietHoursStartMinutes" default:1380]));
+    islandQuietHoursEndMinutes = MAX(0, MIN(1439, [sOITIPreferences integerForKey:@"IslandQuietHoursEndMinutes" default:420]));
     // Phase 4: the music app the user chose for the AirPods prompt. A stored choice, not a customisation
     // toggle, so Apple Mode does not clear it -- Rule 2 is gated by islandQueuingEnabled (forced off in Apple
     // Mode), so the prompt stays off there while the choice is preserved for when it is turned back on.
@@ -181,6 +187,7 @@ void preferencesChanged(void) {
         sIslandNotificationTapDismisses = NO;   // it only acts on Island notices, which Apple Mode removes; off for consistency
         islandStartupHelloEnabled = NO;
         islandQueuingEnabled = NO;   // the drop rules are a customization of Apple's Island elements, so Apple Mode turns them off
+        islandQuietHoursEnabled = NO;         // rule pair 3: same reasoning -- the gate is a customization, and Apple Mode's Island is stock
         sDownloadProgressEnabled = NO;
         sDownloadAppStoreEnabled = NO;
         sDownloadBrowserEnabled = NO;
