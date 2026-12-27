@@ -465,7 +465,14 @@ static void OITIHandleIslandTouch(UITouch *touch) {
         UITouch *heldTouch = touch;
         CGPoint eggPoint = screenPoint;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (heldTouch.phase != UITouchPhaseBegan) return;   // released or cancelled: a tap, not a hold
+            // Diagnostic: the balloon was reported not to fire, and the phase and window checks below are
+            // the only returns in this block without a log. Recording the touch at the 0.8 s mark shows
+            // which one (if either) is eating a real hold. Remove once the egg is confirmed working.
+            [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"easter egg: hold check phase=%ld window=%@",
+                            (long)heldTouch.phase, heldTouch.window ? NSStringFromClass([heldTouch.window class]) : @"nil"];
+            // A natural hold drifts a pixel or two, which moves the touch to UITouchPhaseMoved; requiring an
+            // exact Began here was rejecting real long presses. Began or Moved both mean "still holding".
+            if (heldTouch.phase != UITouchPhaseBegan && heldTouch.phase != UITouchPhaseMoved) return;   // released or cancelled: a tap, not a hold
             NSString *eggReason = nil;
             if (sSafeModeActive) {
                 eggReason = @"safe mode";
