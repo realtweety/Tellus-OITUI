@@ -146,7 +146,16 @@ struct BackupSettingsView: View {
                               preview: SharePreview("Export Settings…",
                                                     image: Image(systemName: "square.and.arrow.up")))
                 } else {
-                    Button("Export Settings…") { exportFileURL = Self.prepareExportFile() }
+                    Button("Export Settings…") {
+                        // Never fail silently: if the file cannot be prepared, say so on the page instead
+                        // of leaving the button looking dead (the "nothing happens" report).
+                        if let url = Self.prepareExportFile() {
+                            exportFileURL = url
+                            statusText = ""
+                        } else {
+                            statusText = "Export failed: could not write insula-settings.json."
+                        }
+                    }
                 }
                 Button("Import Settings…") {
                     showImporter = true
@@ -196,13 +205,23 @@ struct BackupSettingsView: View {
     @MainActor
     static func prepareExportFile() -> URL? {
         guard let data = BackupExporter.makeData() else { return nil }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("insula-settings.json")
-        do {
-            try data.write(to: url, options: .atomic)
-            return url
-        } catch {
-            return nil
+        let fm = FileManager.default
+        // On this rootless no-sandbox setup the app has no standard Containers folder at all, so
+        // FileManager.temporaryDirectory can name a path that does not exist -- the write threw, this
+        // returned nil, and the button silently did nothing (the original "no permission in the folder
+        // tmp" error was the same missing folder). Create the directory if needed; if it still will not
+        // take the file, fall back to the jailbreak's shared temp, which exists and is world-writable.
+        for dir in [fm.temporaryDirectory, URL(fileURLWithPath: "/var/jb/tmp")] {
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let url = dir.appendingPathComponent("insula-settings.json")
+            do {
+                try data.write(to: url, options: .atomic)
+                return url
+            } catch {
+                continue
+            }
         }
+        return nil
     }
 
     // MARK: - Import (the design's two tiers)
