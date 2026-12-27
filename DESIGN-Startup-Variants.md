@@ -18,7 +18,7 @@ The Hello is a **single video clip**: `/var/jb/Library/Application Support/OITI/
 | Variant | What it is | Source |
 |---|---|---|
 | **Classic** | The existing clip, unchanged — the default, so the owner's phone behaves exactly as today | The mp4 on the phone (and, once packaged, in the deb) |
-| **Pulse** | Code-drawn: a glowing orb at the card's centre breathes — a deep, eased swell-and-settle twice, its glow pulsing with it, a soft ring leaving on each breath | Core Animation, no assets |
+| **Pulse** | Code-drawn: a glowing orb at the card's centre pulses **four** times — it swells and its glow flares on each beat, a ring ripples out with every one, each beat building slightly stronger before a final settle and fade | Core Animation, no assets |
 | **Wave** | Code-drawn: a luminous diagonal band sweeps across once with a gentle ease, a thinner shimmer trailing a beat behind it for depth; both fade in at the edges and out again | Core Animation, no assets |
 | **Bloom** | Code-drawn: a bright centre flares, then three rings bloom outward in sequence, each fading as it expands — a ripple of light | Core Animation, no assets |
 
@@ -35,6 +35,8 @@ The first pass drew the variants with **linear timing and plain shapes**, and th
 - **Durations retuned** to give the motion room: Pulse 3.4 s, Wave 2.9 s, Bloom 3.2 s (the presenter's end-hold constants are untouched).
 
 The mechanics are unchanged — one preference, one presentation path, the same lifetime contract (a duration, a start, one finish). Only the drawing inside `OITIStartupAnimationView` changed, so a redo of any single variant stays cheap.
+
+**Pulse iteration (same day, after the owner's second look).** Wave and Bloom were approved; Pulse was not — the owner's words: *"It is mostly just the pulse one. There needs to be more than one pulse I think. Overall, just make it better."* Pulse now pulses **four** distinct times: the orb swells, its glow flares, and a ring ripples out on each beat, every beat building slightly stronger (peak scale 1.05 → 1.10 → 1.15 → 1.22) before a final settle and fade. Four rings (two more than before, two new layers) leave just after each swell (~0.34 / 1.02 / 1.70 / 2.38 s) and finish inside the 3.4 s duration. The other two variants are untouched.
 
 ## 3. Behaviour and mechanics
 
