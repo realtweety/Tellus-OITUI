@@ -121,8 +121,8 @@ static CAShapeLayer *OITIRingAtCenter(CGFloat diameter, CGFloat lineWidth, CGFlo
 
 @implementation OITIStartupAnimationView {
     NSString *_variant;
-    CALayer *_orb;                          // pulse: the breathing glowing orb
-    CAShapeLayer *_pulseRing1, *_pulseRing2; // pulse: the rings it emits on each breath
+    CALayer *_orb;                          // pulse: the pulsing glowing orb
+    CAShapeLayer *_pulseRing1, *_pulseRing2, *_pulseRing3, *_pulseRing4; // pulse: a ring ripples out on each pulse
     CAGradientLayer *_waveBand;             // wave: the luminous sweeping band (bright core + soft halo)
     CAGradientLayer *_waveShimmer;          // wave: the thinner, faster trailing shimmer
     CALayer *_bloomCenter;                  // bloom: the flaring centre (a cornerRadius circle, not a shape)
@@ -142,20 +142,22 @@ static CAShapeLayer *OITIRingAtCenter(CGFloat diameter, CGFloat lineWidth, CGFlo
     self.isAccessibilityElement = NO;
     CGPoint center = CGPointMake(130.0, 73.0);
     if ([_variant isEqualToString:@"pulse"]) {
-        // A glowing orb that breathes, emitting a ring on each breath.
+        // A glowing orb that pulses, emitting a ring on each pulse.
         _orb = [CALayer layer];
         _orb.frame = CGRectMake(center.x - 13, center.y - 13, 26, 26);
         _orb.cornerRadius = 13.0;
         _orb.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.95].CGColor;
         _orb.opacity = 0.0;
-        OITIGlowOnLayer(_orb, 12.0);
+        OITIGlowOnLayer(_orb, 14.0);
         [self.layer addSublayer:_orb];
-        _pulseRing1 = OITIRingAtCenter(26.0, 1.5, 0.7);
-        _pulseRing1.position = center;
-        [self.layer addSublayer:_pulseRing1];
-        _pulseRing2 = OITIRingAtCenter(26.0, 1.2, 0.5);
-        _pulseRing2.position = center;
-        [self.layer addSublayer:_pulseRing2];
+        _pulseRing1 = OITIRingAtCenter(26.0, 1.6, 0.85);
+        _pulseRing2 = OITIRingAtCenter(26.0, 1.5, 0.75);
+        _pulseRing3 = OITIRingAtCenter(26.0, 1.4, 0.65);
+        _pulseRing4 = OITIRingAtCenter(26.0, 1.3, 0.55);
+        for (CAShapeLayer *ring in @[ _pulseRing1, _pulseRing2, _pulseRing3, _pulseRing4 ]) {
+            ring.position = center;
+            [self.layer addSublayer:ring];
+        }
     } else if ([_variant isEqualToString:@"wave"]) {
         // A luminous band with a bright core and a soft halo, plus a thinner trailing shimmer for depth.
         _waveBand = [CAGradientLayer layer];
@@ -248,27 +250,30 @@ static CAKeyframeAnimation *OITIOpacityKeys(NSArray<NSNumber *> *values, NSTimeI
     NSTimeInterval now = CACurrentMediaTime();
 
     if (_orb) {
-        // Pulse: two slow, deep breaths -- the orb swells and settles twice, the glow rising with each
-        // swell, a ring leaving on each one. Two, not four: the project's register is restrained, and a
-        // decaying four-beat oscillation read busy. Six evenly-spread keyframes put the swells at ~0.68 s
-        // and ~2.04 s; the rings leave just after those and finish well inside the duration.
-        [_orb addAnimation:OITIScaleKeys(@[@0.4, @1.12, @0.8, @1.15, @0.85, @0.4], duration, easeInOut) forKey:@"pulseScale"];
-        // The orb's own visibility breathes (opacity); its glow rides a separate shadowOpacity track so the
-        // two can pulse independently -- one keyPath per animation, no fighting over the same property.
-        [_orb addAnimation:OITIOpacityKeys(@[@0.0, @1.0, @0.8, @1.0, @0.85, @0.0], duration, easeInOut) forKey:@"pulseFade"];
-        CAKeyframeAnimation *glow = OITIOpacityKeys(@[@0.0, @0.9, @0.5, @0.9, @0.5, @0.0], duration, easeInOut);
+        // Pulse: four distinct pulses -- the orb swells and its glow flares on each beat, and a ring of
+        // light ripples out with every one. The beats build slightly stronger toward the end, then the orb
+        // settles and fades to the empty card. The owner asked for "more than one pulse"; four clear beats
+        // on a steady rhythm read unmistakably as pulsing, and the build gives them an arc. Eleven evenly
+        // spread keyframes put the four swells at ~0.34 / 1.02 / 1.70 / 2.38 s; each ring leaves just after
+        // its swell and finishes inside the duration.
+        [_orb addAnimation:OITIScaleKeys(@[@0.5, @1.05, @0.85, @1.10, @0.85, @1.15, @0.85, @1.22, @0.9, @0.6, @0.45], duration, easeInOut) forKey:@"pulseScale"];
+        // The orb stays visible through the pulses (dimming slightly between them); its glow flares with
+        // each beat on a separate shadowOpacity track -- one keyPath per animation, no fighting over a property.
+        [_orb addAnimation:OITIOpacityKeys(@[@0.0, @1.0, @0.85, @1.0, @0.85, @1.0, @0.85, @1.0, @0.9, @0.5, @0.0], duration, easeInOut) forKey:@"pulseFade"];
+        CAKeyframeAnimation *glow = OITIOpacityKeys(@[@0.0, @0.9, @0.4, @0.95, @0.4, @1.0, @0.45, @1.0, @0.5, @0.2, @0.0], duration, easeInOut);
         glow.keyPath = @"shadowOpacity";
         [_orb addAnimation:glow forKey:@"pulseGlowShadow"];
-        // Two rings emitted on the two swells, each expanding and fading inside the duration.
-        for (NSArray *spec in @[ @[_pulseRing1, @(0.72)], @[_pulseRing2, @(2.08)] ]) {
-            CAShapeLayer *ring = spec[0];
-            NSTimeInterval begin = [spec[1] doubleValue];
-            CAKeyframeAnimation *grow = OITIScaleKeys(@[@0.5, @1.3, @2.3], 1.2, easeOut);
-            grow.beginTime = now + begin;
-            CAKeyframeAnimation *fade = OITIOpacityKeys(@[@0.0, @0.75, @0.0], 1.2, easeOut);
-            fade.beginTime = now + begin;
+        // A ring ripples out on each of the four pulses, each expanding and fading inside the duration.
+        NSArray *ringSpec = @[ _pulseRing1, _pulseRing2, _pulseRing3, _pulseRing4 ];
+        NSTimeInterval pulseTimes[4] = { 0.38, 1.06, 1.74, 2.42 };
+        for (NSUInteger i = 0; i < ringSpec.count; i++) {
+            CAShapeLayer *ring = ringSpec[i];
+            CAKeyframeAnimation *grow = OITIScaleKeys(@[@0.5, @1.4, @2.4], 0.7, easeOut);
+            grow.beginTime = now + pulseTimes[i];
+            CAKeyframeAnimation *ringFade = OITIOpacityKeys(@[@0.0, @0.8, @0.0], 0.7, easeOut);
+            ringFade.beginTime = now + pulseTimes[i];
             [ring addAnimation:grow forKey:@"ringGrow"];
-            [ring addAnimation:fade forKey:@"ringFade"];
+            [ring addAnimation:ringFade forKey:@"ringFade"];
         }
     } else if (_waveBand) {
         // Wave: a luminous diagonal band sweeps across with a gentle ease, a thinner shimmer trailing a
@@ -324,7 +329,7 @@ static CAKeyframeAnimation *OITIOpacityKeys(NSArray<NSNumber *> *values, NSTimeI
 }
 
 - (void)stopAnimation {
-    for (CALayer *layer in @[_orb, _pulseRing1, _pulseRing2, _waveBand, _waveShimmer,
+    for (CALayer *layer in @[_orb, _pulseRing1, _pulseRing2, _pulseRing3, _pulseRing4, _waveBand, _waveShimmer,
                              _bloomCenter, _bloomRing1, _bloomRing2, _bloomRing3]) {
         [layer removeAllAnimations];
     }
