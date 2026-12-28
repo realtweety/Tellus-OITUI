@@ -474,10 +474,15 @@ static void OITIHandleIslandTouch(UITouch *touch) {
             // which one (if either) is eating a real hold. Remove once the egg is confirmed working.
             [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"easter egg: hold check phase=%ld window=%@",
                             (long)heldTouch.phase, heldTouch.window ? NSStringFromClass([heldTouch.window class]) : @"nil"];
-            // A natural hold drifts a pixel or two, which moves the touch to UITouchPhaseMoved; requiring an
-            // exact Began here was rejecting real long presses. Began or Moved both mean "still holding".
-            if (heldTouch.phase != UITouchPhaseBegan && heldTouch.phase != UITouchPhaseMoved) {
-                [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"easter egg: balloon skipped: phase %ld is not a hold", (long)heldTouch.phase];
+            // A hold keeps the finger on the surface, and the phase a steady hold settles into is
+            // UITouchPhaseStationary -- NOT Began or Moved. The enum starts at zero (Began=0, Moved=1,
+            // Stationary=2, Ended=3, Cancelled=4); every earlier version of this check accepted only Began
+            // (then Began+Moved) and so rejected the Stationary holds real fingers make -- which is why the
+            // egg never once fired. Began, Moved and Stationary all mean "still holding"; only Ended or
+            // Cancelled mean the finger has left.
+            UITouchPhase phase = heldTouch.phase;
+            if (phase != UITouchPhaseBegan && phase != UITouchPhaseMoved && phase != UITouchPhaseStationary) {
+                [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"easter egg: balloon skipped: phase %ld is not a hold", (long)phase];
                 return;
             }
             NSString *eggReason = nil;
