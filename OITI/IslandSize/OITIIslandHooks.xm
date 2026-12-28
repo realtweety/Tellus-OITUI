@@ -464,6 +464,10 @@ static void OITIHandleIslandTouch(UITouch *touch) {
     if (touch.tapCount == 1) {
         UITouch *heldTouch = touch;
         CGPoint eggPoint = screenPoint;
+        // Capture the window NOW, while the touch definitely has it. The 26 Dec log showed a live window at
+        // the 0.8 s check yet no balloon: re-reading heldTouch.window a moment later can come back nil (the
+        // touch's window reference does not survive the hold), and that nil was the one silent exit left.
+        UIWindow *eggWindow = touch.window;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             // Diagnostic: the balloon was reported not to fire, and the phase and window checks below are
             // the only returns in this block without a log. Recording the touch at the 0.8 s mark shows
@@ -472,7 +476,10 @@ static void OITIHandleIslandTouch(UITouch *touch) {
                             (long)heldTouch.phase, heldTouch.window ? NSStringFromClass([heldTouch.window class]) : @"nil"];
             // A natural hold drifts a pixel or two, which moves the touch to UITouchPhaseMoved; requiring an
             // exact Began here was rejecting real long presses. Began or Moved both mean "still holding".
-            if (heldTouch.phase != UITouchPhaseBegan && heldTouch.phase != UITouchPhaseMoved) return;   // released or cancelled: a tap, not a hold
+            if (heldTouch.phase != UITouchPhaseBegan && heldTouch.phase != UITouchPhaseMoved) {
+                [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"easter egg: balloon skipped: phase %ld is not a hold", (long)heldTouch.phase];
+                return;
+            }
             NSString *eggReason = nil;
             if (sSafeModeActive) {
                 eggReason = @"safe mode";
@@ -489,7 +496,8 @@ static void OITIHandleIslandTouch(UITouch *touch) {
                 [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"easter egg: balloon rejected: %@", eggReason];
                 return;
             }
-            UIWindow *window = heldTouch.window;
+            UIWindow *window = eggWindow ?: heldTouch.window;
+            [sLog logLevel:1 tag:@"ISLANDTOUCH" format:@"easter egg: balloon drawing on %@", window ? NSStringFromClass([window class]) : @"nil"];
             if (!window) return;
             OITIRunBalloonPop(window, eggPoint);
         });
